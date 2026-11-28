@@ -312,10 +312,9 @@ export function Navbar({
   const [mounted, setMounted] = React.useState(false);
   const router = useRouter();
 
-  const resolvedAvatarUrl = React.useMemo(
-    () => (user?.avatarUrl ? resolveImageUrl(user.avatarUrl, "") : ""),
-    [user?.avatarUrl]
-  );
+  const resolvedAvatarUrl = user?.avatarUrl
+    ? resolveImageUrl(user.avatarUrl, "")
+    : "";
 
   React.useEffect(() => {
     setAvatarLoadError(false);

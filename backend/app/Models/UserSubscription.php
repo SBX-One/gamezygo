@@ -30,6 +30,13 @@ class UserSubscription extends Model
         ];
     }
 
+    public static function expireOutdated(): int
+    {
+        return static::where('status', 'active')
+            ->where('expired_at', '<=', now())
+            ->update(['status' => 'expired']);
+    }
+
     public function getExpiresAtAttribute()
     {
         return $this->expired_at;

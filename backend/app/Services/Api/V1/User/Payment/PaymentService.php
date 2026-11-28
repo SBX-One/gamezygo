@@ -33,7 +33,7 @@ class PaymentService
             throw new ModelNotFoundException('Order not found.');
         }
 
-        if ($order->status === 'paid') {
+        if ($order->status === 'paid' || $order->status === 'settled' || ! empty($order->paid_at) || ($order->payment && in_array($order->payment->status, ['success', 'settled'], true))) {
             throw new DomainException('Order has already been paid.');
         }
 

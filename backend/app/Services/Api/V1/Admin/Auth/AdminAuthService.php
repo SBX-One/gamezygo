@@ -8,6 +8,8 @@ use Exception;
 
 class AdminAuthService
 {
+    public const TOKEN_TTL_MINUTES = 180; // 3 hours
+
     public function __construct(
         protected AdminAuthRepositoryInterface $adminAuthRepository
     ) {}
@@ -22,6 +24,7 @@ class AdminAuthService
      */
     public function login(array $credentials): array
     {
+        auth('admin')->setTTL(self::TOKEN_TTL_MINUTES);
         if (! $token = auth('admin')->attempt($credentials)) {
             throw new Exception('Invalid email or password.');
         }
@@ -32,7 +35,7 @@ class AdminAuthService
             'admin' => $admin,
             'token' => $token,
             'token_type' => 'Bearer',
-            'expires_in' => auth('admin')->factory()->getTTL() * 60,
+            'expires_in' => self::TOKEN_TTL_MINUTES * 60,
         ];
     }
 
@@ -43,6 +46,7 @@ class AdminAuthService
      */
     public function refreshToken(): array
     {
+        auth('admin')->setTTL(self::TOKEN_TTL_MINUTES);
         $token = auth('admin')->refresh();
         $admin = auth('admin')->user();
 
@@ -50,7 +54,7 @@ class AdminAuthService
             'admin' => $admin,
             'token' => $token,
             'token_type' => 'Bearer',
-            'expires_in' => auth('admin')->factory()->getTTL() * 60,
+            'expires_in' => self::TOKEN_TTL_MINUTES * 60,
         ];
     }
 

@@ -38,13 +38,21 @@ return [
     'google' => [
         'client_id' => env('GOOGLE_CLIENT_ID'),
         'client_secret' => env('GOOGLE_CLIENT_SECRET'),
-        'redirect' => env('GOOGLE_REDIRECT_URI'),
+        'redirect' => env('GOOGLE_REDIRECT_URI', rtrim(env('APP_URL', 'http://localhost:8000'), '/') . '/api/v1/auth/google/callback'),
     ],
 
     'midtrans' => [
         'server_key' => env('MIDTRANS_SERVER_KEY'),
         'client_key' => env('MIDTRANS_CLIENT_KEY'),
         'is_production' => env('MIDTRANS_IS_PRODUCTION', false),
+    ],
+
+    'brevo' => [
+        'api_key' => env('BREVO_API_KEY'),
+        'smtp_host' => env('BREVO_SMTP_HOST', 'smtp-relay.brevo.com'),
+        'smtp_port' => env('BREVO_SMTP_PORT', 587),
+        'smtp_user' => env('BREVO_SMTP_USERNAME'),
+        'smtp_key' => env('BREVO_SMTP_PASSWORD'),
     ],
 
 ];

@@ -50,4 +50,17 @@ interface AdminCatalogRepositoryInterface
      * Toggle or set archive status on a product.
      */
     public function archiveProduct(Product $product): Product;
+
+    /**
+     * Bulk upload catalog products from a CSV/spreadsheet file.
+     *
+     * @param  \Illuminate\Http\UploadedFile  $file
+     * @return array<string, mixed>
+     */
+    public function bulkUploadProducts(\Illuminate\Http\UploadedFile $file): array;
+
+    /**
+     * Get product CSV template content.
+     */
+    public function getTemplateCsv(): string;
 }

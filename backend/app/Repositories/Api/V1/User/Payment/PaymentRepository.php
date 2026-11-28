@@ -109,6 +109,12 @@ class PaymentRepository implements PaymentRepositoryInterface
                 $order->voucher()->increment('total_usage');
             }
 
+            // Reward points calculation (+1 point per Rp 5.000 total price)
+            $earnedPoints = intdiv((int) $order->total_price, 5000);
+            if ($order->user && $earnedPoints > 0) {
+                $order->user->addPoints($earnedPoints, 'reward', "Reward for order #{$order->order_code}");
+            }
+
             // Deliver games or activate subscription
             $allocationService = app(CredentialAllocationService::class);
             foreach ($order->items as $item) {

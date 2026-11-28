@@ -30,6 +30,10 @@ class OrderService
      */
     public function createOrder(User $user, array $data): Order
     {
+        if ($user->status === 'suspended') {
+            throw new \DomainException('Your account is currently suspended and cannot checkout products.');
+        }
+
         if (($data['item_type'] ?? '') === 'cart') {
             return $this->orderRepository->createOrderFromCart($user);
         }

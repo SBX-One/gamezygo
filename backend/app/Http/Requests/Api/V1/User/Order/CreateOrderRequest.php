@@ -14,7 +14,24 @@ class CreateOrderRequest extends FormRequest
      */
     public function authorize(): bool
     {
+        $user = $this->user();
+        if ($user && $user->status === 'suspended') {
+            return false;
+        }
+
         return true;
+    }
+
+    /**
+     * Handle a failed authorization attempt.
+     */
+    protected function failedAuthorization(): void
+    {
+        throw new HttpResponseException(response()->json([
+            'success' => false,
+            'message' => 'Your account is currently suspended and cannot checkout products.',
+            'data' => null,
+        ], 403));
     }
 
     /**

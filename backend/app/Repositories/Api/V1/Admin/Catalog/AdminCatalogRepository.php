@@ -3,6 +3,7 @@
 namespace App\Repositories\Api\V1\Admin\Catalog;
 
 use App\Models\File;
+use App\Models\GenreCategory;
 use App\Models\Product;
 use App\Models\ProductGameAccount;
 use App\Models\ProductInstruction;
@@ -462,4 +463,242 @@ class AdminCatalogRepository implements AdminCatalogRepositoryInterface
             }
         }
     }
+
+  /**
+   * Bulk upload catalog products from a CSV/spreadsheet file.
+   *
+   * @param  UploadedFile  $file
+   * @return array<string, mixed>
+   */
+  public function bulkUploadProducts(UploadedFile $file): array
+  {
+    $this->dropLegacyPostgresStatusCheck();
+
+    $handle = fopen($file->getRealPath(), 'r');
+    if (! $handle) {
+      throw new \InvalidArgumentException('Unable to open uploaded file.');
+    }
+
+    // Detect delimiter (comma, semicolon, or tab)
+    $firstLine = fgets($handle);
+    rewind($handle);
+    $delimiter = ',';
+    if ($firstLine !== false) {
+      if (substr_count($firstLine, "\t") > substr_count($firstLine, ',') && substr_count($firstLine, "\t") > substr_count($firstLine, ';')) {
+        $delimiter = "\t";
+      } elseif (substr_count($firstLine, ';') > substr_count($firstLine, ',')) {
+        $delimiter = ';';
+      }
+    }
+
+    // Read header row
+    $rawHeader = fgetcsv($handle, 0, $delimiter);
+    if (! $rawHeader || empty(array_filter($rawHeader))) {
+      fclose($handle);
+      throw new \InvalidArgumentException('The uploaded CSV file is empty or missing headers.');
+    }
+
+    // Normalize header map
+    $headerMap = [];
+    foreach ($rawHeader as $index => $colName) {
+      $cleanCol = strtolower(trim((string) $colName));
+      $cleanCol = str_replace([' ', '-', '.'], '_', $cleanCol);
+      // Remove BOM if present on first column
+      $cleanCol = preg_replace('/[\x00-\x1F\x80-\xFF]/', '', $cleanCol);
+      $headerMap[$cleanCol] = $index;
+    }
+
+    $successCount = 0;
+    $failedCount = 0;
+    $errors = [];
+    $importedProducts = [];
+    $rowNumber = 1;
+
+    while (($row = fgetcsv($handle, 0, $delimiter)) !== false) {
+      $rowNumber++;
+
+      // Skip completely empty row
+      if (empty(array_filter($row))) {
+        continue;
+      }
+
+      $name = isset($headerMap['name']) ? trim((string) ($row[$headerMap['name']] ?? '')) : '';
+      $priceStr = isset($headerMap['price']) ? trim((string) ($row[$headerMap['price']] ?? '')) : '';
+
+      // Validate required name & price
+      if ($name === '') {
+        $failedCount++;
+        $errors[] = [
+          'row'   => $rowNumber,
+          'name'  => $name,
+          'error' => 'Product name is required.',
+        ];
+        continue;
+      }
+
+      $priceClean = preg_replace('/[^0-9]/', '', $priceStr);
+      if ($priceClean === '') {
+        $failedCount++;
+        $errors[] = [
+          'row'   => $rowNumber,
+          'name'  => $name,
+          'error' => 'Valid numeric price is required.',
+        ];
+        continue;
+      }
+      $price = (int) $priceClean;
+
+      $originalPriceStr = isset($headerMap['original_price']) ? trim((string) ($row[$headerMap['original_price']] ?? '')) : '';
+      $originalPriceClean = preg_replace('/[^0-9]/', '', $originalPriceStr);
+      $originalPrice = $originalPriceClean !== '' ? (int) $originalPriceClean : $price;
+
+      $status = isset($headerMap['status']) ? strtolower(trim((string) ($row[$headerMap['status']] ?? 'draft'))) : 'draft';
+      if (! in_array($status, ['draft', 'listing', 'published', 'pre-order', 'archive'])) {
+        $status = 'draft';
+      }
+
+      $categoriesStr = isset($headerMap['categories']) ? trim((string) ($row[$headerMap['categories']] ?? '')) : '';
+      if ($categoriesStr === '' && isset($headerMap['category'])) {
+        $categoriesStr = trim((string) ($row[$headerMap['category']] ?? ''));
+      }
+
+      $launcherStr = isset($headerMap['launcher']) ? trim((string) ($row[$headerMap['launcher']] ?? '')) : '';
+      $steamUrl = isset($headerMap['steam_url']) ? trim((string) ($row[$headerMap['steam_url']] ?? '')) : '';
+      $description = isset($headerMap['description']) ? trim((string) ($row[$headerMap['description']] ?? '')) : '';
+
+      $username = isset($headerMap['game_account_username']) ? trim((string) ($row[$headerMap['game_account_username']] ?? '')) : '';
+      $password = isset($headerMap['game_account_password']) ? trim((string) ($row[$headerMap['game_account_password']] ?? '')) : '';
+
+      $subSupportedRaw = isset($headerMap['is_subscription_supported']) ? strtolower(trim((string) ($row[$headerMap['is_subscription_supported']] ?? '0'))) : '0';
+      $isSubSupported = in_array($subSupportedRaw, ['1', 'true', 'yes', 'ya'], true);
+
+      // Validation for published products: username and password required
+      if ($status === 'published' && ($username === '' || $password === '')) {
+        $failedCount++;
+        $errors[] = [
+          'row'   => $rowNumber,
+          'name'  => $name,
+          'error' => 'Game account username and password are required to publish the product directly.',
+        ];
+        continue;
+      }
+
+      try {
+        DB::beginTransaction();
+
+        // Resolve launcher
+        $launcherId = null;
+        if ($launcherStr !== '') {
+          $launcher = ProductLauncherCategory::whereRaw('LOWER(name) = ?', [strtolower($launcherStr)])
+            ->orWhereRaw('LOWER(slug) = ?', [Str::slug($launcherStr)])
+            ->first();
+          if ($launcher) {
+            $launcherId = $launcher->id;
+          }
+        }
+        if (! $launcherId) {
+          $launcher = ProductLauncherCategory::firstOrCreate(
+            ['slug' => 'steam'],
+            ['name' => 'Steam']
+          );
+          $launcherId = $launcher->id;
+        }
+
+        // Instruction
+        $instructionId = ProductInstruction::first()?->id ?? ProductInstruction::factory()->create()->id;
+
+        // Resolve categories
+        $categoryIds = [];
+        if ($categoriesStr !== '') {
+          $catParts = preg_split('/[,;|]/', $categoriesStr);
+          foreach ($catParts as $catPart) {
+            $catTrimmed = trim($catPart);
+            if ($catTrimmed === '') {
+              continue;
+            }
+            $catSlug = Str::slug($catTrimmed);
+            $genreCat = GenreCategory::whereRaw('LOWER(name) = ?', [strtolower($catTrimmed)])
+              ->orWhereRaw('LOWER(slug) = ?', [$catSlug])
+              ->first();
+            if (! $genreCat) {
+              $genreCat = GenreCategory::create([
+                'name' => $catTrimmed,
+                'slug' => $catSlug,
+              ]);
+            }
+            $categoryIds[] = $genreCat->id;
+          }
+        }
+
+        $slug = Str::slug($name) . '-' . Str::lower(Str::random(5));
+
+        $product = Product::create([
+          'name'                         => $name,
+          'slug'                         => $slug,
+          'description'                  => $description !== '' ? $description : $name,
+          'price'                        => $originalPrice,
+          'discount_price'               => $price < $originalPrice ? $price : 0,
+          'product_launcher_category_id' => $launcherId,
+          'product_instruction_id'       => $instructionId,
+          'steam_url'                    => $steamUrl !== '' ? $steamUrl : 'https://store.steampowered.com',
+          'status'                       => $status,
+          'is_subscription_supported'    => $isSubSupported,
+        ]);
+
+        if (! empty($categoryIds)) {
+          $product->genreCategories()->sync(array_unique($categoryIds));
+        }
+
+        // Account credentials (only if status is not pre-order)
+        if ($status !== 'pre-order' && ($username !== '' || $password !== '')) {
+          ProductGameAccount::create([
+            'product_id' => $product->id,
+            'username'   => $username,
+            'password'   => $password,
+          ]);
+        }
+
+        DB::commit();
+
+        $successCount++;
+        $importedProducts[] = [
+          'id'     => $product->id,
+          'name'   => $product->name,
+          'slug'   => $product->slug,
+          'price'  => $price,
+          'status' => $product->status,
+        ];
+      } catch (\Throwable $e) {
+        DB::rollBack();
+        $failedCount++;
+        $errors[] = [
+          'row'   => $rowNumber,
+          'name'  => $name,
+          'error' => $e->getMessage(),
+        ];
+      }
+    }
+
+    fclose($handle);
+
+    return [
+      'total_rows'    => $successCount + $failedCount,
+      'success_count' => $successCount,
+      'failed_count'  => $failedCount,
+      'imported'      => $importedProducts,
+      'errors'        => $errors,
+    ];
+  }
+
+  /**
+   * Get product CSV template content.
+   */
+  public function getTemplateCsv(): string
+  {
+    return "name,price,original_price,status,categories,launcher,steam_url,description,game_account_username,game_account_password,is_subscription_supported\n"
+      . "\"Black Myth: Wukong\",150000,350000,listing,\"Action, RPG\",Steam,https://store.steampowered.com/app/2358720/Black_Myth_Wukong/,\"Akun sharing Gamezygo region Indonesia\",wukong_acc01,PassWord123!,0\n"
+      . "\"Cyberpunk 2077: Phantom Liberty\",120000,299000,published,\"Action, Open World, Sci-Fi\",Steam,https://store.steampowered.com/app/1091500/Cyberpunk_2077/,\"DLC Phantom Liberty included\",cyber_agent99,SecretPass789,1\n"
+      . "\"Grand Theft Auto VI\",350000,899000,pre-order,\"Action, Open World\",Steam,,Pre-order antrian rilis Gamezygo,,,0\n"
+      . "\"Hollow Knight: Silksong\",75000,120000,draft,\"Metroidvania, Indie, Souls-like\",Steam,https://store.steampowered.com/app/1030300/Hollow_Knight_Silksong/,\"Draft katalog game\",,,0\n";
+  }
 }

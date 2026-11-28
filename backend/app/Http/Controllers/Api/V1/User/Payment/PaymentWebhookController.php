@@ -52,6 +52,13 @@ class PaymentWebhookController extends Controller
         $transactionStatus = (string) $request->input('transaction_status');
         $fraudStatus = (string) $request->input('fraud_status');
 
+        if ($payment->status === 'success' || ($payment->order && $payment->order->status === 'paid')) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Payment already processed',
+            ], 200);
+        }
+
         if ($transactionStatus === 'settlement' || ($transactionStatus === 'capture' && $fraudStatus === 'accept')) {
             $this->paymentRepository->fulfillOrder($payment);
         } elseif (in_array($transactionStatus, ['expire', 'cancel', 'deny'], true)) {

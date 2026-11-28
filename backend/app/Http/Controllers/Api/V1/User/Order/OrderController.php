@@ -42,6 +42,14 @@ class OrderController extends Controller
     {
         $user = $request->user();
 
+        if ($user && $user->status === 'suspended') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Your account is currently suspended and cannot checkout products.',
+                'data' => null,
+            ], 403);
+        }
+
         try {
             $order = $this->orderService->createOrder($user, $request->validated());
 

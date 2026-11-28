@@ -90,6 +90,10 @@ class AdminProductCategoryRepository implements AdminProductCategoryRepositoryIn
     {
         $cat = GenreCategory::whereNull('parent_id')->findOrFail($id);
 
+        if ($this->isCoreCategory($cat) && isset($data['name']) && strtolower(trim((string) $data['name'])) !== strtolower((string) $cat->name)) {
+            abort(422, 'Core system category name cannot be modified.');
+        }
+
         if (isset($data['name'])) {
             $name = trim((string) $data['name']);
             $cat->name = $name;
@@ -111,9 +115,26 @@ class AdminProductCategoryRepository implements AdminProductCategoryRepositoryIn
     public function deleteCategory(int $id): void
     {
         $cat = GenreCategory::whereNull('parent_id')->findOrFail($id);
+
+        if ($this->isCoreCategory($cat)) {
+            abort(422, 'Core system category cannot be deleted.');
+        }
+
         $cat->subCategories()->delete();
         $cat->products()->detach();
         $cat->delete();
+    }
+
+    /**
+     * Check if category is a core system parent category.
+     */
+    protected function isCoreCategory(GenreCategory $category): bool
+    {
+        $coreSlugs = ['platform', 'platforms', 'launcher', 'launchers', 'genre', 'genres'];
+        $cleanSlug = strtolower(trim((string) $category->slug));
+        $cleanName = strtolower(trim((string) $category->name));
+
+        return in_array($cleanSlug, $coreSlugs, true) || in_array($cleanName, $coreSlugs, true);
     }
 
     /**

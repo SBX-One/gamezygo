@@ -966,7 +966,7 @@ class OrderTest extends TestCase
         $response->assertStatus(422)
             ->assertJson([
                 'success' => false,
-                'message' => 'Product is currently unavailable or archived.',
+                'message' => 'Product is currently unavailable.',
             ]);
     }
 

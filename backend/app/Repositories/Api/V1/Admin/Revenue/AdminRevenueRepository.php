@@ -130,6 +130,52 @@ class AdminRevenueRepository implements AdminRevenueRepositoryInterface
 
         $formattedTotalRevenue = number_format($totalRevenue, 0, ',', '.');
 
+        $chartDays = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
+        $dailyMap = array_fill_keys($chartDays, 0);
+
+        $recentItemsForChart = OrderItem::query()
+            ->where('purchasable_type', Product::class)
+            ->where('purchasable_id', $product->id)
+            ->whereHas('order', fn ($q) => $q->where('status', 'paid')->where('created_at', '>=', now()->subDays(7)->startOfDay()))
+            ->get(['price', 'created_at']);
+
+        foreach ($recentItemsForChart as $item) {
+            $dayName = match ($item->created_at->dayOfWeekIso) {
+                1 => 'Senin', 2 => 'Selasa', 3 => 'Rabu', 4 => 'Kamis',
+                5 => 'Jumat', 6 => 'Sabtu', default => 'Minggu',
+            };
+            $dailyMap[$dayName] += (int) $item->price;
+        }
+
+        $revenueChart = [];
+        foreach ($dailyMap as $day => $rev) {
+            $revenueChart[] = [
+                'day' => $day,
+                'revenue' => $rev,
+            ];
+        }
+
+        $transactions = OrderItem::query()
+            ->where('purchasable_type', Product::class)
+            ->where('purchasable_id', $product->id)
+            ->whereHas('order', fn ($q) => $q->where('status', 'paid'))
+            ->with(['order.user'])
+            ->latest('id')
+            ->take(20)
+            ->get()
+            ->map(function ($item) {
+                return [
+                    'id' => $item->id,
+                    'order_id' => $item->order_id,
+                    'order_code' => $item->order?->order_code ?? "ORD-{$item->order_id}",
+                    'customer_name' => $item->order?->user?->name ?? 'Customer',
+                    'customer_email' => $item->order?->user?->email ?? '-',
+                    'amount' => (int) $item->price,
+                    'status' => $item->order?->status ?? 'paid',
+                    'date' => $item->created_at ? $item->created_at->toISOString() : null,
+                ];
+            })->values()->all();
+
         return [
             'product' => [
                 'id' => $product->id,
@@ -158,6 +204,8 @@ class AdminRevenueRepository implements AdminRevenueRepositoryInterface
                 'percentage' => $soldGrowthPercentage,
                 'description' => "KEUNTUNGAN IDR {$formattedTotalRevenue}",
             ],
+            'revenue_chart' => $revenueChart,
+            'transactions' => $transactions,
         ];
     }
 

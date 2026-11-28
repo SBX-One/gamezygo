@@ -16,6 +16,7 @@ class AdminInstructionUpdateRequest extends FormRequest
         return [
             'title' => ['sometimes', 'string', 'max:255'],
             'content' => ['sometimes', 'string'],
+            'status' => ['sometimes', 'nullable', 'string', 'in:draft,published'],
         ];
     }
 }

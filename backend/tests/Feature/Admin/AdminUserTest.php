@@ -65,7 +65,7 @@ class AdminUserTest extends TestCase
         $response = $this->withHeader('Authorization', "Bearer {$userToken}")
             ->getJson('/api/v1/admin/users');
 
-        $response->assertStatus(401);
+        $response->assertStatus(403);
     }
 
     public function test_admin_can_list_users_with_filters(): void

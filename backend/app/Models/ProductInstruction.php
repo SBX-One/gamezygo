@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 #[Fillable([
     'title',
     'content',
+    'status',
 ])]
 class ProductInstruction extends Model
 {

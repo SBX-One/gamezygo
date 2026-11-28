@@ -72,16 +72,18 @@ class ProfileResource extends JsonResource
                 'all_time' => (int) ($rankings['all_time'] ?? 1),
             ],
             'recent_transactions' => collect($recentTransactions)->map(function ($order) {
+                $isArr = is_array($order);
+
                 return [
-                    'id' => $order->id,
-                    'order_code' => $order->order_code,
-                    'subtotal_price' => (int) $order->subtotal_price,
-                    'discount_amount' => (int) ($order->discount_amount ?? 0),
-                    'total_price' => (int) $order->total_price,
-                    'status' => $order->status,
-                    'paid_at' => $order->paid_at,
-                    'created_at' => $order->created_at,
-                    'total_items' => (int) ($order->items_count ?? ($order->relationLoaded('items') ? $order->items->count() : 0)),
+                    'id' => $isArr ? $order['id'] : $order->id,
+                    'order_code' => $isArr ? ($order['order_code'] ?? null) : $order->order_code,
+                    'subtotal_price' => (int) ($isArr ? ($order['subtotal_price'] ?? 0) : $order->subtotal_price),
+                    'discount_amount' => (int) ($isArr ? ($order['discount_amount'] ?? 0) : ($order->discount_amount ?? 0)),
+                    'total_price' => (int) ($isArr ? ($order['total_price'] ?? 0) : $order->total_price),
+                    'status' => $isArr ? ($order['status'] ?? null) : $order->status,
+                    'paid_at' => $isArr ? ($order['paid_at'] ?? null) : $order->paid_at,
+                    'created_at' => $isArr ? ($order['created_at'] ?? null) : $order->created_at,
+                    'total_items' => (int) ($isArr ? ($order['total_items'] ?? $order['items_count'] ?? 0) : ($order->items_count ?? ($order->relationLoaded('items') ? $order->items->count() : 0))),
                 ];
             })->values(),
         ];

@@ -15,6 +15,7 @@ class AdminInstructionIndexRequest extends FormRequest
     {
         return [
             'search' => ['nullable', 'string'],
+            'status' => ['nullable', 'string', 'in:draft,published'],
             'is_used' => ['nullable', 'string', 'in:true,false,1,0'],
             'sort_by' => ['nullable', 'string', 'in:latest,oldest,most_used,title'],
             'page' => ['nullable', 'integer', 'min:1'],

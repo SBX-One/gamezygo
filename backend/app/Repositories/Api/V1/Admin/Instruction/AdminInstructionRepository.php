@@ -26,6 +26,11 @@ class AdminInstructionRepository implements AdminInstructionRepositoryInterface
             });
         }
 
+        // Status Filter (draft/published)
+        if (! empty($filters['status'])) {
+            $query->where('status', $filters['status']);
+        }
+
         // 2. Is Used Filter
         if (isset($filters['is_used'])) {
             $isUsed = $filters['is_used'];
@@ -59,6 +64,7 @@ class AdminInstructionRepository implements AdminInstructionRepositoryInterface
             return [
                 'id' => $item->id,
                 'title' => $item->title,
+                'status' => $item->status ?? 'published',
                 'is_used' => $count > 0,
                 'total_products' => $count,
                 'created_at' => $item->created_at?->toISOString(),
@@ -94,6 +100,7 @@ class AdminInstructionRepository implements AdminInstructionRepositoryInterface
             'id' => $item->id,
             'title' => $item->title,
             'content' => $item->content,
+            'status' => $item->status ?? 'published',
             'is_used' => $count > 0,
             'total_products' => $count,
             'created_at' => $item->created_at?->toISOString(),
@@ -112,12 +119,14 @@ class AdminInstructionRepository implements AdminInstructionRepositoryInterface
         $item = ProductInstruction::create([
             'title' => $data['title'],
             'content' => $data['content'],
+            'status' => $data['status'] ?? 'published',
         ]);
 
         return [
             'id' => $item->id,
             'title' => $item->title,
             'content' => $item->content,
+            'status' => $item->status ?? 'published',
             'created_at' => $item->created_at?->toISOString(),
             'updated_at' => $item->updated_at?->toISOString(),
         ];
@@ -138,6 +147,7 @@ class AdminInstructionRepository implements AdminInstructionRepositoryInterface
             'id' => $item->id,
             'title' => $item->title,
             'content' => $item->content,
+            'status' => $item->status ?? 'published',
             'updated_at' => $item->updated_at?->toISOString(),
         ];
     }

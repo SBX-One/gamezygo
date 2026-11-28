@@ -115,7 +115,7 @@ class AdminVoucherTest extends TestCase
         $response = $this->withHeader('Authorization', "Bearer {$userToken}")
             ->getJson('/api/v1/admin/vouchers');
 
-        $response->assertStatus(401);
+        $response->assertStatus(403);
     }
 
     public function test_admin_can_retrieve_vouchers_index_with_filters(): void

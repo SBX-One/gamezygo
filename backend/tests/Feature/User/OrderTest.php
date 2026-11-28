@@ -1069,4 +1069,15 @@ class OrderTest extends TestCase
         $this->assertContains('ORD-20261127-002', $settledCodes);
         $this->assertNotContains('ORD-20261127-001', $settledCodes);
     }
+
+    public function test_unauthenticated_request_to_order_returns_json_401(): void
+    {
+        $response = $this->get('/api/v1/user/orders/1');
+
+        $response->assertStatus(401)
+            ->assertJson([
+                'success' => false,
+                'message' => 'Unauthenticated.',
+            ]);
+    }
 }

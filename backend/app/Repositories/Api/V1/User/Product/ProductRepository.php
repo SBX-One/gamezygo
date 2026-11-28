@@ -28,7 +28,7 @@ class ProductRepository implements ProductRepositoryInterface
         $sortBy = $filters['sort_by'] ?? null;
 
         return Product::query()
-            ->whereNotIn('status', ['archive', 'archived', 'draft'])
+            ->whereNotIn('status', ['archive', 'archived', 'draft', 'unlisted', 'delist'])
             ->whereNull('archived_at')
             ->with(['genreCategories', 'productLauncherCategory'])
             ->when($search, function ($query) use ($search) {
@@ -143,8 +143,18 @@ class ProductRepository implements ProductRepositoryInterface
      */
     public function getProductFilters(): array
     {
-        $categories = GenreCategory::query()->orderBy('id')->get();
-        $launchers = ProductLauncherCategory::query()->orderBy('id')->get();
+        $categories = GenreCategory::query()->orderBy('id')->get(['id', 'name', 'slug'])->map(fn ($c) => [
+            'id' => $c->id,
+            'name' => $c->name,
+            'slug' => $c->slug,
+        ])->all();
+
+        $launchers = ProductLauncherCategory::query()->orderBy('id')->get(['id', 'name', 'slug'])->map(fn ($l) => [
+            'id' => $l->id,
+            'name' => $l->name,
+            'slug' => $l->slug,
+        ])->all();
+
         $maxPrice = Product::max('price');
 
         return [

@@ -24,17 +24,27 @@ class ProfileService
     {
         $cacheKey = "user:profile:{$user->id}";
 
-        return $this->cacheService->remember(
+        $cachedData = $this->cacheService->remember(
             $cacheKey,
             RedisCacheService::TTL_SHORT,
             function () use ($user) {
-                $user->loadMissing('avatar');
                 $rankings = $this->profileRepository->getUserRankings($user);
                 $totalGames = $this->profileRepository->getTotalGamesOwned($user);
-                $recentTransactions = $this->profileRepository->getRecentTransactions($user, 3);
+                $recentTransactions = $this->profileRepository->getRecentTransactions($user, 3)->map(function ($order) {
+                    return [
+                        'id' => $order->id,
+                        'order_code' => $order->order_code,
+                        'subtotal_price' => (int) $order->subtotal_price,
+                        'discount_amount' => (int) ($order->discount_amount ?? 0),
+                        'total_price' => (int) $order->total_price,
+                        'status' => $order->status,
+                        'paid_at' => $order->paid_at ? (string) $order->paid_at : null,
+                        'created_at' => $order->created_at ? (string) $order->created_at : null,
+                        'total_items' => (int) ($order->items_count ?? 0),
+                    ];
+                })->all();
 
                 return [
-                    'user' => $user,
                     'rankings' => $rankings,
                     'total_games_owned' => $totalGames,
                     'recent_transactions' => $recentTransactions,
@@ -42,6 +52,15 @@ class ProfileService
             },
             [RedisCacheService::userTag($user->id)]
         );
+
+        $user->loadMissing('avatar');
+
+        return [
+            'user' => $user,
+            'rankings' => $cachedData['rankings'] ?? [],
+            'total_games_owned' => $cachedData['total_games_owned'] ?? 0,
+            'recent_transactions' => $cachedData['recent_transactions'] ?? [],
+        ];
     }
 
     /**

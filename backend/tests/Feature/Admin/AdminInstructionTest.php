@@ -54,7 +54,7 @@ class AdminInstructionTest extends TestCase
         $response = $this->withHeader('Authorization', "Bearer {$userToken}")
             ->getJson('/api/v1/admin/instructions');
 
-        $response->assertStatus(401);
+        $response->assertStatus(403);
     }
 
     public function test_admin_can_retrieve_instructions_index_with_filters(): void
@@ -236,5 +236,41 @@ class AdminInstructionTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonPath('success', true)
             ->assertJsonPath('message', 'Instructions retrieved successfully');
+    }
+
+    public function test_admin_can_create_and_filter_draft_instruction(): void
+    {
+        $payload = [
+            'title' => 'Cara Aktivasi Draft',
+            'content' => '<p>Instruksi Draft</p>',
+            'status' => 'draft',
+        ];
+
+        $createResponse = $this->withHeader('Authorization', "Bearer {$this->adminToken}")
+            ->postJson('/api/v1/admin/instructions', $payload);
+
+        $createResponse->assertStatus(201)
+            ->assertJsonPath('data.status', 'draft');
+
+        $listResponse = $this->withHeader('Authorization', "Bearer {$this->adminToken}")
+            ->getJson('/api/v1/admin/instructions?status=draft');
+
+        $listResponse->assertStatus(200)
+            ->assertJsonPath('data.instructions.0.status', 'draft');
+    }
+
+    public function test_admin_can_upload_instruction_image(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('public');
+        $file = \Illuminate\Http\UploadedFile::fake()->image('instruction_step.png', 600, 400);
+
+        $response = $this->withHeader('Authorization', "Bearer {$this->adminToken}")
+            ->postJson('/api/v1/admin/instructions/images', [
+                'image' => $file,
+            ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('success', true)
+            ->assertJsonStructure(['data' => ['url', 'image_url']]);
     }
 }

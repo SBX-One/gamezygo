@@ -52,7 +52,7 @@ class AdminReviewTest extends TestCase
         $response = $this->withHeader('Authorization', "Bearer {$userToken}")
             ->getJson('/api/v1/admin/reviews');
 
-        $response->assertStatus(401);
+        $response->assertStatus(403);
     }
 
     public function test_admin_can_retrieve_reviews_index_with_rating_breakdown(): void

@@ -16,6 +16,7 @@ class AdminInstructionStoreRequest extends FormRequest
         return [
             'title' => ['required', 'string', 'max:255'],
             'content' => ['required', 'string'],
+            'status' => ['nullable', 'string', 'in:draft,published'],
         ];
     }
 }

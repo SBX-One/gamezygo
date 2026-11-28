@@ -57,7 +57,7 @@ class AdminCommunityTest extends TestCase
         $response = $this->withHeader('Authorization', "Bearer {$userToken}")
             ->getJson('/api/v1/admin/communities');
 
-        $response->assertStatus(401);
+        $response->assertStatus(403);
     }
 
     public function test_admin_can_retrieve_communities_index_with_search_tag_and_sort(): void

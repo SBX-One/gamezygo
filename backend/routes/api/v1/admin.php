@@ -30,7 +30,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('admin')
     ->name('admin.')
-    ->middleware(['auth:admin', 'admin.only'])
+    ->middleware(['auth:admin,api', 'admin.only'])
     ->group(function () {
 
         // Dashboard & Analytics
@@ -156,6 +156,7 @@ Route::prefix('admin')
             ->group(function () {
                 Route::get('/', 'index')->name('index');
                 Route::post('/', 'store')->name('store');
+                Route::post('/images', 'uploadImage')->name('upload_image');
                 Route::get('/{instructionId}', 'show')->name('show')->whereNumber('instructionId');
                 Route::match(['put', 'patch', 'post'], '/{instructionId}', 'update')->name('update')->whereNumber('instructionId');
                 Route::delete('/{instructionId}', 'destroy')->name('destroy')->whereNumber('instructionId');

@@ -53,7 +53,7 @@ class AdminCatalogUpdateRequest extends FormRequest
             'price' => ['sometimes', 'required', 'numeric', 'min:0'],
             'original_price' => ['nullable', 'numeric', 'min:0'],
             'thumbnail' => ['nullable'],
-            'status' => ['sometimes', 'required', 'string', 'in:published,draft,listing,pre-order,archive'],
+            'status' => ['sometimes', 'required', 'string', 'in:published,draft,listing,pre-order,archive,unlisted,delist'],
             'category_ids' => ['nullable', 'array'],
             'category_ids.*' => ['integer', 'exists:genre_categories,id'],
             'launcher_ids' => ['nullable', 'array'],

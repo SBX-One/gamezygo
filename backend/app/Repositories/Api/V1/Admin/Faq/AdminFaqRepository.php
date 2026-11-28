@@ -58,7 +58,7 @@ class AdminFaqRepository implements AdminFaqRepositoryInterface
                 'id' => $item->id,
                 'question' => $item->question,
                 'answer' => $item->answer,
-                'page' => $item->page ?? 'general',
+                'page' => $item->page ?? 'home',
                 'order_number' => (int) $item->order_number,
                 'is_active' => (bool) $item->is_active,
                 'created_at' => $item->created_at?->toISOString(),
@@ -93,7 +93,7 @@ class AdminFaqRepository implements AdminFaqRepositoryInterface
             'id' => $item->id,
             'question' => $item->question,
             'answer' => $item->answer,
-            'page' => $item->page ?? 'general',
+            'page' => $item->page ?? 'home',
             'order_number' => (int) $item->order_number,
             'is_active' => (bool) $item->is_active,
             'created_at' => $item->created_at?->toISOString(),
@@ -109,7 +109,7 @@ class AdminFaqRepository implements AdminFaqRepositoryInterface
      */
     public function createFaq(array $data): array
     {
-        $page = $data['page'] ?? 'general';
+        $page = $data['page'] ?? 'home';
 
         if (! isset($data['order_number'])) {
             $maxOrder = Faq::where('page', $page)->max('order_number') ?? 0;
@@ -130,7 +130,7 @@ class AdminFaqRepository implements AdminFaqRepositoryInterface
             'id' => $item->id,
             'question' => $item->question,
             'answer' => $item->answer,
-            'page' => $item->page ?? 'general',
+            'page' => $item->page ?? 'home',
             'order_number' => (int) $item->order_number,
             'is_active' => (bool) $item->is_active,
             'created_at' => $item->created_at?->toISOString(),
@@ -153,7 +153,7 @@ class AdminFaqRepository implements AdminFaqRepositoryInterface
             'id' => $item->id,
             'question' => $item->question,
             'answer' => $item->answer,
-            'page' => $item->page ?? 'general',
+            'page' => $item->page ?? 'home',
             'order_number' => (int) $item->order_number,
             'is_active' => (bool) $item->is_active,
             'updated_at' => $item->updated_at?->toISOString(),
@@ -221,8 +221,12 @@ class AdminFaqRepository implements AdminFaqRepositoryInterface
      */
     public function getAvailablePages(): array
     {
-        $defaultPages = ['home', 'catalog', 'subscription', 'checkout', 'general'];
-        $existingPages = Faq::distinct()->pluck('page')->filter()->values()->all();
+        $defaultPages = ['home', 'subscription'];
+        $existingPages = Faq::distinct()
+            ->pluck('page')
+            ->filter()
+            ->values()
+            ->all();
 
         return array_values(array_unique(array_merge($defaultPages, $existingPages)));
     }

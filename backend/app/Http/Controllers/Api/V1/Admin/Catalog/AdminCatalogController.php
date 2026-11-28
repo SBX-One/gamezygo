@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1\Admin\Catalog;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\Admin\Catalog\AdminCatalogBulkUploadRequest;
 use App\Http\Requests\Api\V1\Admin\Catalog\AdminCatalogDeleteRequest;
 use App\Http\Requests\Api\V1\Admin\Catalog\AdminCatalogIndexRequest;
 use App\Http\Requests\Api\V1\Admin\Catalog\AdminCatalogSteamDataRequest;
@@ -15,6 +16,7 @@ use App\Services\Api\V1\Admin\Catalog\AdminCatalogService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Symfony\Component\HttpFoundation\Response;
 
 class AdminCatalogController extends Controller
 {
@@ -198,4 +200,33 @@ class AdminCatalogController extends Controller
             'data' => $data,
         ]);
     }
+
+  /**
+   * Bulk upload products from CSV or spreadsheet file.
+   */
+  public function bulkUpload(AdminCatalogBulkUploadRequest $request): JsonResponse
+  {
+    $file = $request->file('file');
+    $result = $this->catalogService->bulkUploadProducts($file);
+
+    return response()->json([
+      'success' => true,
+      'message' => "Bulk product import processed: {$result['success_count']} imported, {$result['failed_count']} failed.",
+      'data'    => $result,
+    ], 200);
+  }
+
+  /**
+   * Download CSV template for bulk product import.
+   */
+  public function downloadTemplate(): Response
+  {
+    $csv = $this->catalogService->getTemplateCsv();
+    $filename = 'product_import_template.csv';
+
+    return response($csv, 200, [
+      'Content-Type'        => 'text/csv; charset=UTF-8',
+      'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+    ]);
+  }
 }

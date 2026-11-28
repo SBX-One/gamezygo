@@ -77,7 +77,7 @@ class CartService
         }
 
         if (in_array($product->status, ['archive', 'archived', 'draft'], true) || ! empty($product->archived_at)) {
-            throw new DomainException('Product is currently unavailable or archived.');
+            throw new DomainException('Product is currently unavailable.');
         }
 
         if ($user->ownedGames()->where('products.id', $product->id)->exists()) {

@@ -24,6 +24,15 @@ class PaymentController extends Controller
     public function pay(PayOrderRequest $request, int|string $orderId): JsonResponse
     {
         $user = $request->user();
+
+        if ($user && $user->status === 'suspended') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Your account is currently suspended and cannot checkout products.',
+                'data' => null,
+            ], 403);
+        }
+
         $paymentMethod = $request->validated('payment_method');
 
         try {

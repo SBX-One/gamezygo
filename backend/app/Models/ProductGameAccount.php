@@ -18,6 +18,18 @@ class ProductGameAccount extends Model
     /** @use HasFactory<ProductGameAccountFactory> */
     use HasFactory;
 
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'password' => 'encrypted',
+        ];
+    }
+
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);

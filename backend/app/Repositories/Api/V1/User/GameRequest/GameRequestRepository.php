@@ -9,6 +9,7 @@ use App\Repositories\Contracts\Api\V1\User\GameRequest\GameRequestRepositoryInte
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 
 class GameRequestRepository implements GameRequestRepositoryInterface
 {
@@ -115,16 +116,19 @@ class GameRequestRepository implements GameRequestRepositoryInterface
     /**
      * Check if user has already requested this game with active/pending status.
      */
-    public function hasUserRequestedGame(User $user, string $steamUrl, ?string $appId = null): bool
+    public function hasUserRequestedGame(User $user, string $steamUrl, ?string $appId = null, ?string $gameName = null): bool
     {
         $isCreator = $user->gameRequests()
-            ->whereIn('status', ['pending', 'reviewed'])
-            ->where(function ($q) use ($steamUrl, $appId) {
+            ->where(function ($q) use ($steamUrl, $appId, $gameName) {
                 $q->where('steam_url', $steamUrl);
 
                 if ($appId) {
                     $q->orWhere('steam_url', 'like', "%/app/{$appId}%")
                         ->orWhere('steam_url', 'like', "%/app/{$appId}/%");
+                }
+
+                if ($gameName) {
+                    $q->orWhereRaw('LOWER(name) = ?', [strtolower(trim($gameName))]);
                 }
             })
             ->exists();
@@ -137,13 +141,16 @@ class GameRequestRepository implements GameRequestRepositoryInterface
             return DB::table('game_request_users')
                 ->join('game_requests', 'game_requests.id', '=', 'game_request_users.game_request_id')
                 ->where('game_request_users.user_id', $user->id)
-                ->whereIn('game_requests.status', ['pending', 'reviewed'])
-                ->where(function ($q) use ($steamUrl, $appId) {
+                ->where(function ($q) use ($steamUrl, $appId, $gameName) {
                     $q->where('game_requests.steam_url', $steamUrl);
 
                     if ($appId) {
                         $q->orWhere('game_requests.steam_url', 'like', "%/app/{$appId}%")
                             ->orWhere('game_requests.steam_url', 'like', "%/app/{$appId}/%");
+                    }
+
+                    if ($gameName) {
+                        $q->orWhereRaw('LOWER(game_requests.name) = ?', [strtolower(trim($gameName))]);
                     }
                 })
                 ->exists();
@@ -179,19 +186,35 @@ class GameRequestRepository implements GameRequestRepositoryInterface
     {
         $steamUrl = $data['steam_url'];
         $appId = $data['app_id'] ?? null;
+        $gameName = $data['name'] ?? null;
 
         // Check if an existing game request already exists for this Steam URL or App ID
         $existing = GameRequest::query()
-            ->where(function ($q) use ($steamUrl, $appId) {
+            ->where(function ($q) use ($steamUrl, $appId, $gameName) {
                 $q->where('steam_url', $steamUrl);
                 if ($appId) {
                     $q->orWhere('steam_url', 'like', "%/app/{$appId}%")
                         ->orWhere('steam_url', 'like', "%/app/{$appId}/%");
                 }
+                if ($gameName) {
+                    $q->orWhereRaw('LOWER(name) = ?', [strtolower(trim($gameName))]);
+                }
             })
             ->first();
 
         if ($existing) {
+            $alreadyVoted = ($existing->user_id === $user->id)
+                || (Schema::hasTable('game_request_users') && DB::table('game_request_users')
+                    ->where('game_request_id', $existing->id)
+                    ->where('user_id', $user->id)
+                    ->exists());
+
+            if ($alreadyVoted) {
+                throw ValidationException::withMessages([
+                    'steam_url' => 'You have already requested this game.',
+                ]);
+            }
+
             $existing->increment('request_count');
             $existing->update([
                 'last_requested_at' => now(),

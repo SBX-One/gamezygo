@@ -447,7 +447,7 @@ class CartTest extends TestCase
         $responseArchived->assertStatus(422)
             ->assertJson([
                 'success' => false,
-                'message' => 'Product is currently unavailable or archived.',
+                'message' => 'Product is currently unavailable.',
             ]);
 
         $responseDraft = $this->withHeader('Authorization', "Bearer {$token}")
@@ -458,7 +458,7 @@ class CartTest extends TestCase
         $responseDraft->assertStatus(422)
             ->assertJson([
                 'success' => false,
-                'message' => 'Product is currently unavailable or archived.',
+                'message' => 'Product is currently unavailable.',
             ]);
     }
 

@@ -49,6 +49,8 @@ Route::prefix('admin')
                 Route::get('/', 'index')->name('index');
                 Route::get('/archive', 'archiveIndex')->name('archive.index');
                 Route::match(['get', 'post'], '/steam-data', 'fetchSteamData')->name('steam-data');
+                Route::get('/bulk-template', 'downloadTemplate')->name('bulk-template');
+                Route::post('/bulk-upload', 'bulkUpload')->name('bulk-upload');
                 Route::post('/', 'store')->name('store');
                 Route::get('/{id}', 'show')->name('show');
                 Route::match(['put', 'post'], '/{id}', 'update')->name('update');

@@ -31,10 +31,30 @@ class UserFactory extends Factory
             'password' => static::$password ??= Hash::make('password'),
             'remember_token' => Str::random(10),
             'phone' => fake()->phoneNumber(),
-            'status' => fake()->randomElement(['active', 'suspend', 'banned']),
+            'status' => 'active',
             'total_points' => fake()->numberBetween(0, 10000),
             'total_transaction' => fake()->numberBetween(0, 1000),
         ];
+    }
+
+    /**
+     * Indicate that the user is suspended.
+     */
+    public function suspended(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'status' => 'suspended',
+        ]);
+    }
+
+    /**
+     * Indicate that the user is banned.
+     */
+    public function banned(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'status' => 'banned',
+        ]);
     }
 
     /**

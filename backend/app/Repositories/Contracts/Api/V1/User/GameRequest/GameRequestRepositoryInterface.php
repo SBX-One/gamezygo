@@ -40,7 +40,7 @@ interface GameRequestRepositoryInterface
     /**
      * Check if user has already requested this game with active/pending status.
      */
-    public function hasUserRequestedGame(User $user, string $steamUrl, ?string $appId = null): bool;
+    public function hasUserRequestedGame(User $user, string $steamUrl, ?string $appId = null, ?string $gameName = null): bool;
 
     /**
      * Check if this game is already marked as available in existing game requests.

@@ -67,6 +67,8 @@ class S3SyncCommand extends Command
             $this->line("  Announcements updated: {$dbStats['announcements_updated']}");
             $this->line("  Communities updated:   {$dbStats['communities_updated']}");
             $this->line("  Files updated:         {$dbStats['files_updated']}");
+            $this->line("  Blogs updated:         {$dbStats['blogs_updated']}");
+            $this->line("  Users updated:         {$dbStats['users_updated']}");
         }
 
         return Command::SUCCESS;

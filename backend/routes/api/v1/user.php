@@ -87,7 +87,7 @@ Route::group([], function () {
 */
 Route::prefix('user')
     ->name('user.')
-    ->middleware(['auth:api,sanctum'])
+    ->middleware(['auth:api,sanctum', 'user.not_banned'])
     ->group(function () {
 
         // Profile
@@ -158,7 +158,7 @@ Route::prefix('user')
         Route::controller(PaymentController::class)
             ->group(function () {
                 Route::post('orders/{orderId}/payments', 'pay')->name('orders.pay');
-                Route::get('payments/{reference}/status', 'status')->name('payments.status');
+                Route::get('orders/payments/{reference}/status', 'status')->name('payments.status');
             });
 
         // Game requests
@@ -200,7 +200,7 @@ Route::prefix('user')
 | Decrypted Game Library direct endpoint (Data Isolation Shield)
 |--------------------------------------------------------------------------
 */
-Route::middleware(['auth:api,sanctum'])->group(function () {
+Route::middleware(['auth:api,sanctum', 'user.not_banned'])->group(function () {
     Route::get('library', [LibraryController::class, 'getLibrary'])->name('direct.library.index');
     Route::get('library/{productIdentifier}', [LibraryController::class, 'show'])->name('direct.library.show');
 });

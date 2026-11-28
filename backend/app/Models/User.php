@@ -154,6 +154,11 @@ class User extends Authenticatable implements JWTSubject
 
     public function activeSubscription()
     {
+        UserSubscription::where('user_id', $this->id)
+            ->where('status', 'active')
+            ->where('expired_at', '<=', now())
+            ->update(['status' => 'expired']);
+
         return $this->hasOne(UserSubscription::class)
             ->where('status', 'active')
             ->where('expired_at', '>', now())

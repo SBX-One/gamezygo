@@ -351,12 +351,84 @@ class AdminRevenueRepository implements AdminRevenueRepositoryInterface
     }
 
     /**
-     * Get weekly / day-by-day revenue chart.
+     * Get weekly / monthly / yearly dynamic revenue chart.
      *
      * @return array{period: string, data: array<int, array{day: string, revenue: int}>}
      */
     protected function getRevenueChart(?array $currentRange, string $period): array
     {
+        $ordersQuery = Order::query()->where('status', 'paid');
+        if ($currentRange) {
+            $ordersQuery->whereBetween('created_at', $currentRange);
+        }
+
+        $orders = $ordersQuery->get(['total_price', 'created_at']);
+
+        if ($period === 'yearly') {
+            $monthsMap = [
+                'Jan' => 0, 'Feb' => 0, 'Mar' => 0, 'Apr' => 0,
+                'Mei' => 0, 'Jun' => 0, 'Jul' => 0, 'Agu' => 0,
+                'Sep' => 0, 'Okt' => 0, 'Nov' => 0, 'Des' => 0,
+            ];
+
+            foreach ($orders as $order) {
+                $monthName = match ($order->created_at->month) {
+                    1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr',
+                    5 => 'Mei', 6 => 'Jun', 7 => 'Jul', 8 => 'Agu',
+                    9 => 'Sep', 10 => 'Okt', 11 => 'Nov', default => 'Des',
+                };
+                $monthsMap[$monthName] += (int) $order->total_price;
+            }
+
+            $chartData = [];
+            foreach ($monthsMap as $m => $rev) {
+                $chartData[] = [
+                    'day' => $m,
+                    'revenue' => $rev,
+                ];
+            }
+
+            return [
+                'period' => $period,
+                'data' => $chartData,
+            ];
+        }
+
+        if ($period === 'monthly') {
+            $weeksMap = [
+                'Minggu 1' => 0,
+                'Minggu 2' => 0,
+                'Minggu 3' => 0,
+                'Minggu 4' => 0,
+                'Minggu 5' => 0,
+            ];
+
+            foreach ($orders as $order) {
+                $dayOfMonth = $order->created_at->day;
+                $weekLabel = match (true) {
+                    $dayOfMonth <= 7 => 'Minggu 1',
+                    $dayOfMonth <= 14 => 'Minggu 2',
+                    $dayOfMonth <= 21 => 'Minggu 3',
+                    $dayOfMonth <= 28 => 'Minggu 4',
+                    default => 'Minggu 5',
+                };
+                $weeksMap[$weekLabel] += (int) $order->total_price;
+            }
+
+            $chartData = [];
+            foreach ($weeksMap as $wk => $rev) {
+                $chartData[] = [
+                    'day' => $wk,
+                    'revenue' => $rev,
+                ];
+            }
+
+            return [
+                'period' => $period,
+                'data' => $chartData,
+            ];
+        }
+
         $daysMap = [
             'Senin' => 0,
             'Selasa' => 0,
@@ -367,12 +439,6 @@ class AdminRevenueRepository implements AdminRevenueRepositoryInterface
             'Minggu' => 0,
         ];
 
-        $ordersQuery = Order::query()->where('status', 'paid');
-        if ($currentRange) {
-            $ordersQuery->whereBetween('created_at', $currentRange);
-        }
-
-        $orders = $ordersQuery->get(['total_price', 'created_at']);
         foreach ($orders as $order) {
             $dayName = match ($order->created_at->dayOfWeek) {
                 1 => 'Senin',
@@ -493,6 +559,7 @@ class AdminRevenueRepository implements AdminRevenueRepositoryInterface
             };
 
             return [
+                'id' => $product->id,
                 'name' => $product->name,
                 'total_sold' => (int) ($product->total_sold ?? 0),
                 'total_revenue' => (int) ($product->total_revenue ?? 0),

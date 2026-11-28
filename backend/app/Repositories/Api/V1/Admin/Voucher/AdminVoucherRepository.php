@@ -2,12 +2,15 @@
 
 namespace App\Repositories\Api\V1\Admin\Voucher;
 
+use App\Mail\VoucherAssignedMail;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\User;
 use App\Models\Voucher;
 use App\Repositories\Contracts\Api\V1\Admin\Voucher\AdminVoucherRepositoryInterface;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 
 class AdminVoucherRepository implements AdminVoucherRepositoryInterface
 {
@@ -157,6 +160,7 @@ class AdminVoucherRepository implements AdminVoucherRepositoryInterface
 
         if (! empty($data['user_ids'])) {
             $voucher->users()->sync($data['user_ids']);
+            $this->notifyAssignedUsers($voucher, (array) $data['user_ids']);
         }
 
         return [
@@ -774,6 +778,7 @@ class AdminVoucherRepository implements AdminVoucherRepositoryInterface
         $voucher->save();
 
         $addedUsers = User::whereIn('id', $userIds)->get(['id', 'email']);
+        $this->notifyAssignedUsers($voucher, $userIds);
 
         return [
             'voucher_id' => $voucher->id,
@@ -806,4 +811,22 @@ class AdminVoucherRepository implements AdminVoucherRepositoryInterface
             'total_users' => $voucher->users()->count(),
         ];
     }
+
+  /**
+   * Send notification email to users assigned to a voucher.
+   *
+   * @param  Voucher  $voucher
+   * @param  array<int>  $userIds
+   */
+  protected function notifyAssignedUsers(Voucher $voucher, array $userIds): void
+  {
+    $users = User::whereIn('id', $userIds)->whereNotNull('email')->get();
+    foreach ($users as $user) {
+      try {
+        Mail::to($user->email)->send(new VoucherAssignedMail($user, $voucher));
+      } catch (\Throwable $e) {
+        Log::warning("Failed to send voucher notification email to {$user->email}: " . $e->getMessage());
+      }
+    }
+  }
 }

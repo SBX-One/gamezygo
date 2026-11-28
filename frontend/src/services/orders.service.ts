@@ -135,14 +135,25 @@ export async function createPayment(
 
 /**
  * Check payment status by gateway reference
- * Endpoint (user.php): GET /api/v1/user/payments/:reference/status
+ * Primary Endpoint (backend/dev): GET /api/v1/user/orders/payments/:reference/status
+ * Legacy Fallback: GET /api/v1/user/payments/:reference/status
  */
 export async function fetchPaymentStatus(
   reference: string
 ): Promise<ApiResponse<OrderDetailResponse>> {
-  return apiGet<ApiResponse<OrderDetailResponse>>(
-    `/user/payments/${reference}/status`
-  );
+  try {
+    return await apiGet<ApiResponse<OrderDetailResponse>>(
+      `/user/orders/payments/${reference}/status`
+    );
+  } catch (err: unknown) {
+    const status = (err as { response?: { status?: number } })?.response?.status;
+    if (status === 404) {
+      return apiGet<ApiResponse<OrderDetailResponse>>(
+        `/user/payments/${reference}/status`
+      );
+    }
+    throw err;
+  }
 }
 
 /**

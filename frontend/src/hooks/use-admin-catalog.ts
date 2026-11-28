@@ -250,3 +250,17 @@ export function useUpdateProduct() {
     },
   });
 }
+
+export function useBulkUploadAdminCatalog() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (file: File) => adminCatalogService.bulkUploadProducts(file),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ADMIN_CATALOG_KEYS.all });
+      queryClient.invalidateQueries({ queryKey: ["products"] });
+      queryClient.invalidateQueries({ queryKey: ["custom-sections"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-sections"] });
+    },
+  });
+}

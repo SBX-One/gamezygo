@@ -188,8 +188,42 @@ export function TransactionDetailModal({
     let redirectUrl = "";
     let gatewayRef = "";
 
-    // Attempt 1: Try Laravel backend payment endpoint
+    // Attempt 0: Check existing snap_token / payment_url from OrderDetailResource (backend/dev)
     try {
+      const detailRes = await fetchOrderDetail(order.id);
+      const dData = (detailRes?.data ?? {}) as unknown as {
+        status?: string;
+        snap_token?: string;
+        payment_url?: string;
+        payment?: { gateway_reference?: string; snap_token?: string; payment_url?: string };
+      };
+      const rawStatus = String(dData.status || "").toLowerCase();
+      if (rawStatus === "paid" || rawStatus === "completed" || rawStatus === "success") {
+        setCurrentStatus("Berhasil");
+        onStatusUpdated?.({ ...order, transactionId: transactionIdInput, status: "Berhasil" });
+        setStatusFeedback({ type: "success", text: "Transaksi ini sudah berhasil dibayar." });
+        setIsResumingPayment(false);
+        return;
+      }
+      if (rawStatus === "expired" || rawStatus === "failed" || rawStatus === "cancelled") {
+        setCurrentStatus("Gagal");
+        onStatusUpdated?.({ ...order, transactionId: transactionIdInput, status: "Gagal" });
+        setStatusFeedback({
+          type: "error",
+          text: "Transaksi ini sudah kedaluwarsa atau gagal.",
+        });
+        setIsResumingPayment(false);
+        return;
+      }
+      snapToken = dData.snap_token || dData.payment?.snap_token || "";
+      redirectUrl = dData.payment_url || dData.payment?.payment_url || "";
+      gatewayRef = dData.payment?.gateway_reference || "";
+    } catch {
+      // Proceed to Attempt 1
+    }
+
+    // Attempt 1: Try Laravel backend payment endpoint if no existing snap_token
+    if (!snapToken && !redirectUrl) try {
       const payRes = await createPayment(order.id, "midtrans");
       const pData = (payRes?.data ?? {}) as unknown as {
         snap_token?: string;

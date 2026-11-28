@@ -491,7 +491,7 @@ export function AdminCatalogTable({
                   setActiveMenuId(null);
                   setMenuPos(null);
                 }}
-                className="flex items-center gap-3 w-full px-2 py-1.5 rounded-lg text-sm font-medium text-amber-300 hover:bg-white/5 text-left transition-colors cursor-pointer select-none"
+                className="flex items-center gap-3 w-full px-2 py-1.5 rounded-lg text-sm font-medium hover:bg-white/5 text-left transition-colors cursor-pointer select-none"
               >
                 <svg
                   className="w-4.5 h-4.5 shrink-0"

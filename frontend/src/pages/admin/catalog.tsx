@@ -8,6 +8,7 @@ import {
   AdminCatalogActionButtons,
   AdminCatalogTable,
   AdminCatalogAddModal,
+  AdminCatalogBulkUploadModal,
   AdminCatalogDeleteModal,
 } from "@/features/admin/components/catalog";
 import {
@@ -23,6 +24,7 @@ import {
   useCreateProduct,
   useUpdateProduct,
 } from "@/hooks/use-admin-catalog";
+import { adminCatalogService } from "@/services/admin-catalog.service";
 import { toast } from "@/stores/use-toast-store";
 
 export default function AdminCatalogPage() {
@@ -33,6 +35,8 @@ export default function AdminCatalogPage() {
   );
   const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
   const [isAddModalOpen, setIsAddModalOpen] = React.useState(false);
+  const [isBulkUploadModalOpen, setIsBulkUploadModalOpen] = React.useState(false);
+  const [isExportingCsv, setIsExportingCsv] = React.useState(false);
   const [editingItem, setEditingItem] = React.useState<AdminCatalogItem | null>(null);
   const [deleteModalState, setDeleteModalState] = React.useState<{
     isOpen: boolean;
@@ -301,6 +305,30 @@ export default function AdminCatalogPage() {
     </div>
   );
 
+  const handleExportCsv = async () => {
+    setIsExportingCsv(true);
+    try {
+      const blob = await adminCatalogService.exportCatalogCsv({
+        search: filters.searchQuery.trim() || undefined,
+        sort_by: filters.sortBy === "name_asc" ? "a_z" : "latest",
+      });
+      const dateTag = new Date().toISOString().slice(0, 10);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `gamezygo_catalog_${dateTag}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast.success("Data katalog berhasil diekspor ke CSV.", "Export Berhasil");
+    } catch {
+      toast.error("Gagal mengekspor data katalog ke CSV.", "Export Gagal");
+    } finally {
+      setIsExportingCsv(false);
+    }
+  };
+
   return (
     <>
       <Head>
@@ -319,11 +347,14 @@ export default function AdminCatalogPage() {
         onReload={() => refetch()}
       >
         <div className="space-y-6">
-          {/* 1. Three Action Buttons (View Archived, Edit Section, PO Management) */}
+          {/* 1. Action Buttons (View Archived, Edit Section, PO Management, Import CSV, Export CSV) */}
           <AdminCatalogActionButtons
             onViewArchived={() => router.push("/admin/catalog/archived")}
             onEditProductSection={() => router.push("/admin/catalog/section")}
             onPoManagement={() => router.push("/admin/pre-orders")}
+            onBulkImport={() => setIsBulkUploadModalOpen(true)}
+            onExportCsv={handleExportCsv}
+            isExportingCsv={isExportingCsv}
           />
 
           {/* 2. Mobile-Only Search & Filter Bar */}
@@ -380,6 +411,12 @@ export default function AdminCatalogPage() {
             setEditingItem(null);
           }}
           onSave={handleSaveItem}
+        />
+
+        {/* Bulk Import CSV Modal (BUG-009) */}
+        <AdminCatalogBulkUploadModal
+          isOpen={isBulkUploadModalOpen}
+          onClose={() => setIsBulkUploadModalOpen(false)}
         />
 
         {/* Delete Confirmation Modal */}

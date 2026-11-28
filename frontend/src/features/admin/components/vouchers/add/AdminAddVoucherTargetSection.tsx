@@ -145,22 +145,39 @@ export function AdminAddVoucherTargetSection({
             <span className="text-[14px] leading-[1.4] font-normal text-gray-400 uppercase tracking-wider">
               TARGET GAME
             </span>
-            {formData.targetGames.length > 0 && (
+            {formData.targetGames.length > 0 ? (
               <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
                 {formData.targetGames.length} Terpilih
               </span>
+            ) : (
+              <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                Semua Game
+              </span>
             )}
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            onClick={() => setIsGameModalOpen(true)}
-            leftIcon={<PlusIcon className="w-3.5 h-3.5 text-white shrink-0" />}
-            className="px-3 py-2"
-          >
-            <span>Add New</span>
-          </Button>
+          <div className="flex items-center gap-2">
+            {formData.targetGames.length > 0 && (
+              <Button
+                type="button"
+                variant="inactive"
+                size="xs"
+                onClick={() => onChange({ targetGames: [] })}
+                className="px-2.5 py-2"
+              >
+                <span>Semua Game</span>
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={() => setIsGameModalOpen(true)}
+              leftIcon={<PlusIcon className="w-3.5 h-3.5 text-white shrink-0" />}
+              className="px-3 py-2"
+            >
+              <span>Add New</span>
+            </Button>
+          </div>
         </div>
 
         {/* Content: List or Empty State (Matching Image 3) */}
@@ -242,16 +259,16 @@ export function AdminAddVoucherTargetSection({
               )}
             </div>
           ) : (
-            /* Empty State (Figma Image 4) */
+            /* Empty State = All Products */
             <div className="py-12 sm:py-16 flex flex-col items-center justify-center text-center">
               <div className="w-14 h-14 rounded-lg bg-[#141622] border border-white/10 flex items-center justify-center text-white shadow-inner">
                 <GamepadControllerIcon className="w-7 h-7 text-white" />
               </div>
               <h3 className="mt-4 text-base sm:text-lg font-bold text-white tracking-tight">
-                Belum Ada Ditambahkan
+                Berlaku untuk Semua Game
               </h3>
               <p className="mt-1 text-label-xs sm:text-sm text-gray-400">
-                Anda belum menambahkan game apapun.
+                Biarkan kosong agar berlaku untuk semua game, atau klik Add New untuk memilih game tertentu.
               </p>
             </div>
           )}
@@ -266,22 +283,39 @@ export function AdminAddVoucherTargetSection({
             <span className="text-[14px] leading-[1.4] font-normal text-gray-400 uppercase tracking-wider">
               USER
             </span>
-            {formData.targetUsers.length > 0 && (
+            {formData.targetUsers.length > 0 ? (
               <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
                 {formData.targetUsers.length} Terpilih
               </span>
+            ) : (
+              <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                Semua User
+              </span>
             )}
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            onClick={() => setIsUserModalOpen(true)}
-            leftIcon={<PlusIcon className="w-3.5 h-3.5 text-white shrink-0" />}
-            className="px-3 py-2"
-          >
-            <span>Add New</span>
-          </Button>
+          <div className="flex items-center gap-2">
+            {formData.targetUsers.length > 0 && (
+              <Button
+                type="button"
+                variant="inactive"
+                size="xs"
+                onClick={() => onChange({ targetUsers: [] })}
+                className="px-2.5 py-2"
+              >
+                <span>Semua User</span>
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={() => setIsUserModalOpen(true)}
+              leftIcon={<PlusIcon className="w-3.5 h-3.5 text-white shrink-0" />}
+              className="px-3 py-2"
+            >
+              <span>Add New</span>
+            </Button>
+          </div>
         </div>
 
         {/* Content: List or Empty State (Figma Image 4) */}
@@ -320,16 +354,16 @@ export function AdminAddVoucherTargetSection({
               )}
             </div>
           ) : (
-            /* Empty State (Figma Image 4) */
+            /* Empty State = All Users */
             <div className="py-12 sm:py-16 flex flex-col items-center justify-center text-center">
               <div className="w-14 h-14 rounded-lg bg-[#141622] border border-white/10 flex items-center justify-center text-white shadow-inner">
                 <UserProfileIcon className="w-7 h-7 text-white" />
               </div>
               <h3 className="mt-4 text-base sm:text-lg font-bold text-white tracking-tight">
-                Belum Ada Ditambahkan
+                Berlaku untuk Semua User
               </h3>
               <p className="mt-1 text-label-xs sm:text-sm text-gray-400">
-                Anda belum menambahkan akun siapapun.
+                Biarkan kosong agar berlaku untuk semua akun, atau klik Add New untuk memilih user tertentu.
               </p>
             </div>
           )}

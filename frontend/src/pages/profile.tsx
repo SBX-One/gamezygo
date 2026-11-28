@@ -16,6 +16,7 @@ import { useUserLeaderboardRank } from "@/hooks/use-leaderboard";
 import { useUserOrders, useUserVouchers } from "@/hooks/use-orders";
 import { useOwnedGames } from "@/hooks/use-library";
 import { formatRupiah } from "@/utils/formatters";
+import { resolveImageUrl } from "@/utils/image-url";
 import { useAuthStore } from "@/stores/use-auth-store";
 import { MOCK_USER } from "@/lib/mock/data";
 
@@ -288,12 +289,37 @@ export default function ProfilePage() {
   const phoneInputRef = React.useRef<HTMLInputElement>(null);
   const [isRecentTransOpen, setIsRecentTransOpen] = React.useState(true);
 
+  const [profileAvatarError, setProfileAvatarError] = React.useState(false);
+  const [modalAvatarError, setModalAvatarError] = React.useState(false);
+
+  const resolvedProfileAvatar = React.useMemo(
+    () => (user.avatarUrl ? resolveImageUrl(user.avatarUrl, "") : ""),
+    [user.avatarUrl]
+  );
+
+  React.useEffect(() => {
+    setProfileAvatarError(false);
+  }, [resolvedProfileAvatar]);
+
   React.useEffect(() => {
     if (profileApiRes?.data) {
+      const apiAvatar = profileApiRes.data.avatar_url || "";
+      const hasGoogleAvatarInStore =
+        typeof user.avatarUrl === "string" &&
+        user.avatarUrl.includes("googleusercontent.com");
+      const isPlaceholderOrBrokenApiAvatar =
+        !apiAvatar ||
+        apiAvatar.includes("ui-avatars.com") ||
+        apiAvatar.includes("/storage/");
+      const nextAvatarUrl =
+        hasGoogleAvatarInStore && isPlaceholderOrBrokenApiAvatar
+          ? user.avatarUrl
+          : apiAvatar || user.avatarUrl;
+
       const updated = {
         name: profileApiRes.data.name || user.name,
         email: profileApiRes.data.email || user.email,
-        avatarUrl: profileApiRes.data.avatar_url || user.avatarUrl,
+        avatarUrl: nextAvatarUrl,
         joinedDate: profileApiRes.data.joined_date || user.joinedDate,
         phone: profileApiRes.data.phone || null,
       };
@@ -303,7 +329,7 @@ export default function ProfilePage() {
           ...updated,
         }));
         setEditName(profileApiRes.data.name || "");
-        setEditAvatarUrl(profileApiRes.data.avatar_url || "");
+        setEditAvatarUrl(nextAvatarUrl || "");
         setPhoneNumber(profileApiRes.data.phone ?? authUser?.phone ?? "");
       }, 0);
       updateUser(updated);
@@ -602,15 +628,20 @@ export default function ProfilePage() {
           <div className="relative -mt-14 sm:-mt-16 w-full rounded-lg bg-deep-blue-900 border border-white/5 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-6">
             {/* Left Side: Avatar + Details */}
             <div className="flex items-start sm:items-center gap-4 sm:gap-5 min-w-0">
-              <div className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-lg overflow-hidden border-2 border-gradient-secondary shrink-0 bg-deep-blue-800">
-                <Image
-                  src={user.avatarUrl || `https://ui-avatars.com/api/?name=${encodeURIComponent(user.name || "User")}`}
-                  alt={user.name || "User"}
-                  fill
-                  sizes="(max-width: 640px) 64px, 80px"
-                  unoptimized
-                  className="object-cover"
-                />
+              <div className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-lg overflow-hidden border-2 border-gradient-secondary shrink-0 bg-deep-blue-800 flex items-center justify-center">
+                {resolvedProfileAvatar && !profileAvatarError ? (
+                  <img
+                    src={resolvedProfileAvatar}
+                    alt={user.name || "User"}
+                    referrerPolicy="no-referrer"
+                    onError={() => setProfileAvatarError(true)}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <div className="w-full h-full bg-linear-to-tr from-rose-900 via-indigo-900 to-deep-blue-700 flex items-center justify-center text-h5 font-bold text-gray-50">
+                    {user.name ? user.name.charAt(0).toUpperCase() : "U"}
+                  </div>
+                )}
               </div>
               <div className="flex flex-col gap-2 min-w-0">
                 <h2 className="text-body-lg sm:text-h6 font-semibold text-white truncate">
@@ -1123,15 +1154,23 @@ export default function ProfilePage() {
               <form onSubmit={handleProfileSave} className="flex flex-col gap-4">
                 {/* Avatar Preview & Upload Controls */}
                 <div className="flex flex-col sm:flex-row items-center gap-4 p-4 rounded-lg bg-deep-blue-900/60 border border-white/5">
-                  <div className="relative w-16 h-16 rounded-full overflow-hidden border border-white/10 shrink-0 bg-slate-800">
-                    <Image
-                      src={avatarPreviewUrl || editAvatarUrl || user.avatarUrl || `https://ui-avatars.com/api/?name=${encodeURIComponent(user.name || "User")}`}
-                      alt="Avatar Preview"
-                      fill
-                      sizes="64px"
-                      unoptimized
-                      className="object-cover"
-                    />
+                  <div className="relative w-16 h-16 rounded-full overflow-hidden border border-white/10 shrink-0 bg-slate-800 flex items-center justify-center">
+                    {!modalAvatarError && (avatarPreviewUrl || editAvatarUrl || resolvedProfileAvatar) ? (
+                      <img
+                        src={
+                          avatarPreviewUrl ||
+                          resolveImageUrl(editAvatarUrl || user.avatarUrl, "")
+                        }
+                        alt="Avatar Preview"
+                        referrerPolicy="no-referrer"
+                        onError={() => setModalAvatarError(true)}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full bg-linear-to-tr from-rose-900 via-indigo-900 to-deep-blue-700 flex items-center justify-center text-body-lg font-bold text-gray-50">
+                        {user.name ? user.name.charAt(0).toUpperCase() : "U"}
+                      </div>
+                    )}
                   </div>
                   <div className="flex flex-col items-center sm:items-start gap-1.5 flex-1 w-full">
                     <span className="text-body-xs font-medium text-white">

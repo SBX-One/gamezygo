@@ -263,7 +263,11 @@ export default function AdminAddNewInstructionPage() {
     return `${returnUrl}${separator}newTemplateId=${encodeURIComponent(createdId)}`;
   };
 
-  const submitInstruction = async (successMessage: string, alwaysRedirect: boolean) => {
+  const submitInstruction = async (
+    successMessage: string,
+    alwaysRedirect: boolean,
+    status: "draft" | "published"
+  ) => {
     const finalTitle = title.trim() || "Untitled Instruction";
     const serializedContent = serializeArticleBlocksToHtml(blocks).trim() || `<p>${finalTitle}</p>`;
 
@@ -275,6 +279,7 @@ export default function AdminAddNewInstructionPage() {
           data: {
             title: finalTitle,
             content: serializedContent,
+            status,
           },
         });
         targetId = updated.id || targetId;
@@ -282,6 +287,7 @@ export default function AdminAddNewInstructionPage() {
         const created = await createMutation.mutateAsync({
           title: finalTitle,
           content: serializedContent,
+          status,
         });
         targetId = created.id;
         setSavedDraftId(created.id);
@@ -302,12 +308,12 @@ export default function AdminAddNewInstructionPage() {
 
   // Save Draft Handler
   const handleSaveDraft = () => {
-    void submitInstruction("Draft instruksi berhasil disimpan!", false);
+    void submitInstruction("Draft instruksi berhasil disimpan!", false, "draft");
   };
 
   // Publish Handler
   const handlePublish = () => {
-    void submitInstruction("Instruksi berhasil dipublikasikan!", true);
+    void submitInstruction("Instruksi berhasil dipublikasikan!", true, "published");
   };
 
   // Header Title: Breadcrumb "Instruksi > Add New Instruction" (Matching Image 1)

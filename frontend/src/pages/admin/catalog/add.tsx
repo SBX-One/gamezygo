@@ -87,7 +87,7 @@ export default function AdminAddProductPage() {
     if (errorMessage) setErrorMessage(null);
   };
 
-  const buildPayload = (status: "listing" | "pre-order" | "archive") => {
+  const buildPayload = (status: "listing" | "pre-order" | "archive" | "draft") => {
     const cleanPrice = parseInt(formData.finalPrice.replace(/\D/g, ""), 10) || 0;
     const cleanInitialPrice = parseInt(formData.initialPrice.replace(/\D/g, ""), 10) || cleanPrice;
 
@@ -254,9 +254,9 @@ export default function AdminAddProductPage() {
     setIsSaving(true);
     setErrorMessage(null);
     try {
-      await createProductMutation.mutateAsync(buildPayload("archive"));
-      toast.success("Game berhasil disimpan sebagai arsip/draft.");
-      router.push("/admin/catalog/archived");
+      await createProductMutation.mutateAsync(buildPayload("draft"));
+      toast.success("Game berhasil disimpan sebagai draft.");
+      router.push("/admin/catalog");
     } catch (err: unknown) {
       console.error(err);
       setIsSaving(false);

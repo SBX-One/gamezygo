@@ -27,18 +27,15 @@ const LOCAL_STORAGE_KEY_MY_REQUESTS = "gamezygo_my_requests";
 const LOCAL_STORAGE_KEY_COMMUNITY_REQUESTS = "gamezygo_community_requests";
 const LOCAL_STORAGE_KEY_UPVOTED = "gamezygo_upvoted_requests";
 
-// Helper to extract Steam App ID from various Steam URL patterns
+// Helper to strictly extract Steam App ID from official Steam Store URLs (BUG-024)
 function extractSteamAppId(url: string): number | null {
   const trimmed = url.trim();
-  if (/^\d+$/.test(trimmed)) {
-    return parseInt(trimmed, 10);
-  }
-  const match =
-    trimmed.match(/\/app\/(\d+)/i) ||
-    trimmed.match(/store\.steampowered\.com\/app\/(\d+)/i) ||
-    trimmed.match(/appids?=(\d+)/i);
+  const match = trimmed.match(
+    /^https?:\/\/(?:www\.)?store\.steampowered\.com\/app\/(\d+)(?:\/|$|\?|#)/i
+  );
   if (match && match[1]) {
-    return parseInt(match[1], 10);
+    const id = parseInt(match[1], 10);
+    return Number.isFinite(id) && id > 0 ? id : null;
   }
   return null;
 }
@@ -138,6 +135,7 @@ interface RequestGameData {
   requestDate: string;
   requestCount: number;
   isUpvoted?: boolean;
+  storeHref?: string;
 }
 
 // Initial Data for Tab 2: Request Komunitas
@@ -427,7 +425,7 @@ export default function RequestGamePage() {
       let gameTitle = "";
       let gameImage = `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appId}/library_600x900_2x.jpg`;
 
-      // 1. Try fetching live Steam game details from our internal proxy route
+      // 1. Fetch live Steam game details strictly from Steam API proxy (reject tampered/non-existent App IDs - BUG-024)
       try {
         const res = await fetch(`/api/steam/game/${appId}`);
         if (res.ok) {
@@ -443,49 +441,45 @@ export default function RequestGamePage() {
         console.warn("Gagal mengambil data dari Steam API:", err);
       }
 
-      // 2. If Steam API didn't return a name, try slug extraction from URL
+      // If unable to verify game name from Steam API, reject invalid/modified Steam URL
       if (!gameTitle) {
-        const slugMatch = trimmedUrl.match(/\/app\/\d+\/([^/?#]+)/i);
-        if (slugMatch && slugMatch[1]) {
-          gameTitle = decodeURIComponent(slugMatch[1]).replace(/_/g, " ");
-        }
-      }
-
-      // 3. Fallback to existing products database if known
-      if (!gameTitle) {
-        const allKnown = [...productsData.tawaranKhusus, ...productsData.semuaProduk];
-        const existing = allKnown.find((p) => p.imageSrc?.includes(String(appId)));
-        if (existing) {
-          gameTitle = existing.title;
-          gameImage = existing.imageSrc;
-        }
-      }
-
-      // If still unable to find game name
-      if (!gameTitle) {
-        setInputError("*Link steam salah atau game tidak ditemukan di Steam.");
+        setInputError("*Link Steam tidak valid atau game tidak ditemukan di Steam.");
         setIsSubmitting(false);
         return;
       }
 
-      // Check if already requested in My Requests
-      const isAlreadyRequested = myRequests.some(
-        (item) => item.title.toLowerCase() === gameTitle.toLowerCase()
-      );
-      if (isAlreadyRequested) {
-        setActiveTab("my-requests");
-        setStoreUrl("");
-        setInputError(null);
-        handleToast(
-          `Kamu sudah mengajukan request untuk "${gameTitle}".`,
-          "warning",
-          "Sudah Diajukan"
-        );
+      // 2. Submit to backend API first — surface validation/duplicate errors instead of swallowing (BUG-024)
+      const validSteamUrl = `https://store.steampowered.com/app/${appId}`;
+      try {
+        await createRequestMutation.mutateAsync({
+          name: gameTitle,
+          steam_url: validSteamUrl,
+        });
+      } catch (apiErr: unknown) {
+        const errData = (
+          apiErr as {
+            response?: {
+              data?: {
+                message?: string;
+                errors?: Record<string, string[]>;
+              };
+            };
+          }
+        )?.response?.data;
+        const firstFieldErr = errData?.errors
+          ? Object.values(errData.errors)[0]?.[0]
+          : undefined;
+        const msg =
+          firstFieldErr ||
+          errData?.message ||
+          "Gagal mengirim request game. Pastikan link Steam valid dan coba lagi.";
+        setInputError(`*${msg}`);
+        handleToast(msg, "error", "Request Gagal");
         setIsSubmitting(false);
         return;
       }
 
-      // Create new request item
+      // Create new request item for immediate local UI feedback after backend accepts
       const newRequest: RequestGameData = {
         id: `mr-${appId}-${Date.now()}`,
         title: gameTitle,
@@ -498,8 +492,11 @@ export default function RequestGamePage() {
         requestCount: 1,
       };
 
-      // 1. Save to "Request Saya" and persist to localStorage
       setMyRequests((prev) => {
+        const exists = prev.some(
+          (item) => item.title.toLowerCase() === gameTitle.toLowerCase()
+        );
+        if (exists) return prev;
         const updated = [newRequest, ...prev];
         try {
           localStorage.setItem(
@@ -512,7 +509,6 @@ export default function RequestGamePage() {
         return updated;
       });
 
-      // 2. Also add to "Request Komunitas" so other users can see and vote
       setCommunityRequests((prev) => {
         const exists = prev.some(
           (item) => item.title.toLowerCase() === gameTitle.toLowerCase()
@@ -552,20 +548,6 @@ export default function RequestGamePage() {
         }
         return prev;
       });
-
-      // 3. Sync to backend API database
-      const validSteamUrl = trimmedUrl.startsWith("http")
-        ? trimmedUrl
-        : `https://store.steampowered.com/app/${appId}`;
-
-      try {
-        await createRequestMutation.mutateAsync({
-          name: gameTitle,
-          steam_url: validSteamUrl,
-        });
-      } catch (apiErr) {
-        console.warn("Backend request submission error:", apiErr);
-      }
 
       setStoreUrl("");
       setInputError(null);
@@ -953,6 +935,7 @@ export default function RequestGamePage() {
                     requestCount={game.requestCount}
                     variant={currentVariant}
                     isUpvoted={game.isUpvoted}
+                    href={game.storeHref}
                     onActionClick={handleCardAction}
                   />
                 ))}

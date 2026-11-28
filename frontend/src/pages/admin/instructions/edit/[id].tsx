@@ -284,6 +284,7 @@ export default function AdminEditInstructionPage() {
         data: {
           title: title.trim(),
           content: htmlContent,
+          status: isPublish ? "published" : "draft",
         },
       });
 

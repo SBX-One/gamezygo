@@ -153,12 +153,53 @@ export default function CheckoutPage() {
   // Active gateway reference for polling
   const [activeReference, setActiveReference] = React.useState<string | null>(null);
 
+  const pendingOrderIdQuery =
+    typeof router.query.orderId === "string" && router.query.orderId.trim()
+      ? router.query.orderId.trim()
+      : null;
+
   React.useEffect(() => {
     if (!router.isReady || typeof window === "undefined") return;
 
     hasRedirectedEmptyRef.current = false;
 
-    // Reset any stale order/payment state from previous transactions on entry
+    // If URL carries ?orderId=..., restore the active pending checkout session (e.g. after refresh post-voucher)
+    if (pendingOrderIdQuery) {
+      try {
+        const savedRaw = sessionStorage.getItem("gamezygo_active_checkout_order");
+        if (savedRaw) {
+          const saved = JSON.parse(savedRaw) as {
+            orderId?: string;
+            orderNumber?: string;
+            items?: CheckoutItem[];
+            appliedVoucher?: string | null;
+            discountAmount?: number | null;
+          };
+          if (
+            String(saved.orderId) === String(pendingOrderIdQuery) &&
+            Array.isArray(saved.items) &&
+            saved.items.length > 0
+          ) {
+            setSessionItems(saved.items);
+            if (saved.orderNumber && saved.orderId) {
+              setOrderDetails(saved.orderNumber, saved.orderId);
+            }
+            setAppliedVoucher(saved.appliedVoucher ?? null);
+            setApiDiscountAmount(
+              typeof saved.discountAmount === "number" ? saved.discountAmount : null
+            );
+            setVoucherInput(saved.appliedVoucher ?? "");
+            setVoucherError(null);
+            setHasInitializedCheckout(true);
+            return;
+          }
+        }
+      } catch {
+        // ignore restore error and continue fresh initialization
+      }
+    }
+
+    // Reset any stale order/payment state from previous transactions on fresh entry
     clearOrderDetails();
     setQrisModalData(null);
     setActiveReference(null);
@@ -209,7 +250,7 @@ export default function CheckoutPage() {
     }
 
     setHasInitializedCheckout(true);
-  }, [router.isReady, router.asPath, isDirectMode, clearOrderDetails]);
+  }, [router.isReady, router.asPath, isDirectMode, pendingOrderIdQuery, setOrderDetails, clearOrderDetails]);
 
   // Clean up checkout state when navigating away from /checkout
   React.useEffect(() => {
@@ -221,6 +262,7 @@ export default function CheckoutPage() {
       try {
         if (typeof window !== "undefined") {
           sessionStorage.removeItem("gamezygo_checkout_items");
+          sessionStorage.removeItem("gamezygo_active_checkout_order");
         }
       } catch {
         // ignore
@@ -233,9 +275,9 @@ export default function CheckoutPage() {
     };
   }, [router.events, clearOrderDetails]);
 
-  // Checkout items state (derived dynamically from direct sessionStorage, API, or Zustand store)
+  // Checkout items state (derived dynamically from direct/pending sessionStorage, API, or Zustand store)
   const checkoutItems: CheckoutItem[] = React.useMemo(() => {
-    if (isDirectMode && sessionItems.length > 0) {
+    if ((isDirectMode || Boolean(pendingOrderIdQuery)) && sessionItems.length > 0) {
       return sessionItems;
     }
     if (isAuthenticated) {
@@ -260,7 +302,7 @@ export default function CheckoutPage() {
       }));
     }
     return [];
-  }, [isDirectMode, sessionItems, isAuthenticated, cartApiRes, storeCartItems]);
+  }, [isDirectMode, pendingOrderIdQuery, sessionItems, isAuthenticated, cartApiRes, storeCartItems]);
 
   // Ensure empty checkout never retains stale order state & redirects back to /cart
   React.useEffect(() => {
@@ -467,6 +509,26 @@ export default function CheckoutPage() {
         if (orderRes?.data?.id) {
           targetOrderId = String(orderRes.data.id);
           setOrderDetails(orderRes.data.order_number, targetOrderId);
+          // Persist active pending order so refreshing /checkout after applying voucher keeps items intact
+          try {
+            sessionStorage.setItem(
+              "gamezygo_active_checkout_order",
+              JSON.stringify({
+                orderId: targetOrderId,
+                orderNumber: orderRes.data.order_number,
+                items: checkoutItems,
+                appliedVoucher: null,
+                discountAmount: null,
+              })
+            );
+            void router.replace(
+              { pathname: "/checkout", query: { ...router.query, orderId: targetOrderId } },
+              undefined,
+              { shallow: true }
+            );
+          } catch {
+            // ignore
+          }
         }
       } catch (orderErr: unknown) {
         let msg = "Gagal menyiapkan pesanan untuk validasi voucher.";
@@ -497,6 +559,20 @@ export default function CheckoutPage() {
         setAppliedVoucher(cleanCode);
         setDiscountPercent(0);
         setApiDiscountAmount(discountVal);
+        try {
+          sessionStorage.setItem(
+            "gamezygo_active_checkout_order",
+            JSON.stringify({
+              orderId: targetOrderId,
+              orderNumber: activeOrderNumber || res.data.order_number || "",
+              items: checkoutItems,
+              appliedVoucher: cleanCode,
+              discountAmount: discountVal,
+            })
+          );
+        } catch {
+          // ignore
+        }
         showToast(
           "success",
           "Voucher Berhasil Digunakan!",
@@ -560,6 +636,7 @@ export default function CheckoutPage() {
     let targetOrderId = activeOrderId;
     let targetOrderNumber = activeOrderNumber;
     let primaryGatewayRef = "";
+    let primarySnapToken = "";
 
     const createdOrdersList: Array<{
       orderId: string;
@@ -575,8 +652,44 @@ export default function CheckoutPage() {
         gatewayRef: activeReference || undefined,
         grossAmount: totalBelanja,
       });
+    } else if (!isDirectMode && checkoutItems.length > 1) {
+      // Multi-item cart checkout: create a single unified cart order
+      try {
+        const orderRes = await createOrderMutation.mutateAsync({
+          item_type: "cart",
+        });
+        if (orderRes?.data) {
+          const oId = String(orderRes.data.id);
+          const oNum = orderRes.data.order_number;
+          targetOrderId = oId;
+          targetOrderNumber = oNum;
+          setOrderDetails(oNum, oId);
+
+          if (appliedVoucher) {
+            try {
+              const vRes = await applyVoucherMutation.mutateAsync({
+                orderId: oId,
+                voucherCode: appliedVoucher,
+              });
+              if (vRes?.data) {
+                setApiDiscountAmount(vRes.data.discount_amount);
+              }
+            } catch {
+              // Ignore voucher re-apply error
+            }
+          }
+
+          createdOrdersList.push({
+            orderId: oId,
+            orderNumber: oNum,
+            grossAmount: totalBelanja,
+          });
+        }
+      } catch (cartOrderErr) {
+        console.warn("Backend cart order creation error:", cartOrderErr);
+      }
     } else {
-      // Loop through each item in checkoutItems to create real database orders
+      // Single item or direct mode: create order per item
       for (const item of checkoutItems) {
         const isSubscription =
           item.itemType === "subscription" || String(item.id).startsWith("sub-");
@@ -618,9 +731,15 @@ export default function CheckoutPage() {
               });
               if (payRes?.data) {
                 const pData = payRes.data as unknown as Record<string, unknown> & {
+                  gateway?: { snap_token?: string };
+                  snap_token?: string;
                   gateway_reference?: string;
                   payment?: { gateway_reference?: string };
                 };
+                const token = pData.gateway?.snap_token || pData.snap_token || "";
+                if (!primarySnapToken && token) {
+                  primarySnapToken = token;
+                }
                 gRef =
                   pData.gateway_reference ||
                   pData.payment?.gateway_reference ||
@@ -677,7 +796,7 @@ export default function CheckoutPage() {
           "Menghubungkan ke Midtrans Sandbox Gateway..."
         );
 
-        let snapToken = "";
+        let snapToken = primarySnapToken;
         let gatewayRef = primaryGatewayRef;
 
         // Attempt 1: Call Laravel backend payment endpoint to link primary order if not already obtained

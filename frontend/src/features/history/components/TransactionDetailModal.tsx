@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/Button";
 import { Pill } from "@/components/ui/Pill";
 import type { OrderHistoryItem, OrderStatus } from "../types";
 import { createPayment, fetchOrderDetail } from "@/services/orders.service";
+import { useAuthStore } from "@/stores/use-auth-store";
 import { formatPaymentMethodLabel } from "../utils/payment-method";
 
 function loadMidtransSnapScript(): Promise<boolean> {
@@ -182,31 +183,131 @@ export function TransactionDetailModal({
     if (!order.id) return;
     setIsResumingPayment(true);
     setStatusFeedback(null);
+
+    let snapToken = "";
+    let redirectUrl = "";
+    let gatewayRef = "";
+
+    // Attempt 1: Try Laravel backend payment endpoint
     try {
       const payRes = await createPayment(order.id, "midtrans");
       const pData = (payRes?.data ?? {}) as unknown as {
         snap_token?: string;
         redirect_url?: string;
+        gateway_reference?: string;
         gateway?: { snap_token?: string; redirect_url?: string };
-        payment?: { snap_token?: string; redirect_url?: string };
+        payment?: { snap_token?: string; redirect_url?: string; gateway_reference?: string };
       };
-      const snapToken =
+      snapToken =
         pData.gateway?.snap_token ||
         pData.payment?.snap_token ||
         pData.snap_token ||
         "";
-      const redirectUrl =
+      redirectUrl =
         pData.gateway?.redirect_url ||
         pData.payment?.redirect_url ||
         pData.redirect_url ||
         "";
+      gatewayRef =
+        pData.gateway_reference ||
+        pData.payment?.gateway_reference ||
+        "";
+    } catch (err: unknown) {
+      const errMsg = String(
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message || ""
+      ).toLowerCase();
+      if (
+        errMsg.includes("expired") ||
+        errMsg.includes("kedaluwarsa") ||
+        errMsg.includes("cancel") ||
+        errMsg.includes("failed") ||
+        errMsg.includes("gagal")
+      ) {
+        setCurrentStatus("Gagal");
+        onStatusUpdated?.({
+          ...order,
+          transactionId: transactionIdInput,
+          status: "Gagal",
+        });
+        setStatusFeedback({
+          type: "error",
+          text: "Transaksi ini sudah kedaluwarsa atau gagal. Status diperbarui menjadi Gagal.",
+        });
+        setIsResumingPayment(false);
+        return;
+      }
+      // Otherwise continue to Attempt 2 (Next.js Midtrans Sandbox token route)
+    }
 
+    // Attempt 2: Fallback to Next.js /api/midtrans/token (matching checkout.tsx)
+    if (!snapToken && !redirectUrl) {
+      try {
+        const authUser = useAuthStore.getState().user;
+        const grossAmount = Math.max(1000, Number(order.price) || 0);
+        const uniqueOrderId = `${order.transactionId || order.id}-${Date.now().toString().slice(-4)}`;
+        const tokenRes = await fetch("/api/midtrans/token", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            order_id: uniqueOrderId,
+            gross_amount: grossAmount,
+            items: [
+              {
+                id: order.id,
+                name: order.gameTitle || "Gamezygo Order",
+                price: grossAmount,
+                quantity: 1,
+              },
+            ],
+            customer_details: {
+              first_name: authUser?.name || "Customer",
+              email: authUser?.email || "customer@gamezygo.com",
+            },
+          }),
+        });
+        if (!tokenRes.ok) {
+          throw new Error("Failed to generate Snap token");
+        }
+        const snapData = (await tokenRes.json()) as {
+          token?: string;
+          redirect_url?: string;
+          data?: { token?: string; redirect_url?: string };
+        };
+        snapToken = snapData.data?.token || snapData.token || "";
+        redirectUrl = snapData.data?.redirect_url || snapData.redirect_url || "";
+      } catch {
+        setStatusFeedback({
+          type: "error",
+          text: "Gagal menyiapkan sesi Midtrans. Silakan coba lagi beberapa saat.",
+        });
+        setIsResumingPayment(false);
+        return;
+      }
+    }
+
+    try {
       if (snapToken) {
         const snapReady = await loadMidtransSnapScript();
         if (snapReady && window.snap?.pay) {
           window.snap.pay(snapToken, {
-            onSuccess: () => {
-              void handleCheckStatus();
+            onSuccess: async (result) => {
+              // Notify backend fulfillment proxy matching checkout.tsx
+              try {
+                await fetch("/api/midtrans/fulfill", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    order_id: gatewayRef || order.transactionId || order.id,
+                    transaction_status: result?.transaction_status || "settlement",
+                    fraud_status: result?.fraud_status || "accept",
+                    gross_amount: String(order.price || 0),
+                    payment_type: result?.payment_type || "credit_card",
+                  }),
+                });
+              } catch {
+                // Ignore proxy error and re-check order status
+              }
+              await handleCheckStatus();
             },
             onPending: () => {
               setStatusFeedback({
@@ -215,9 +316,15 @@ export function TransactionDetailModal({
               });
             },
             onError: () => {
+              setCurrentStatus("Gagal");
+              onStatusUpdated?.({
+                ...order,
+                transactionId: transactionIdInput,
+                status: "Gagal",
+              });
               setStatusFeedback({
                 type: "error",
-                text: "Pembayaran gagal diproses oleh Midtrans. Silakan coba lagi.",
+                text: "Pembayaran gagal diproses oleh Midtrans.",
               });
             },
             onClose: () => {
@@ -240,11 +347,6 @@ export function TransactionDetailModal({
       setStatusFeedback({
         type: "error",
         text: "Token pembayaran tidak tersedia untuk transaksi ini.",
-      });
-    } catch {
-      setStatusFeedback({
-        type: "error",
-        text: "Gagal menyiapkan sesi pembayaran. Transaksi mungkin sudah kedaluwarsa.",
       });
     } finally {
       setIsResumingPayment(false);

@@ -4,6 +4,7 @@ import axios from "axios";
 import type { User } from "@/types";
 import type { AuthLoginPayload, AuthRegisterPayload } from "@/types/api";
 import { loginApi, adminLoginApi, registerApi, logoutApi, googleLoginApi } from "@/services/auth.service";
+import { updateUserProfile } from "@/services/profile.service";
 import { MOCK_USER, MOCK_TOKEN } from "@/lib/mock/data";
 
 export interface AuthState {
@@ -196,6 +197,22 @@ export const useAuthStore = create<AuthStore>()(
         loginWithGoogle: async (googleToken: string) => {
           set({ isLoading: true, error: null });
           try {
+            // Fetch live Google profile photo directly using the OAuth access token (for non-admin customers)
+            let googlePicture: string | null = null;
+            try {
+              const gRes = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+                headers: { Authorization: `Bearer ${googleToken}` },
+              });
+              if (gRes.ok) {
+                const gData = (await gRes.json()) as { picture?: string };
+                if (typeof gData?.picture === "string" && gData.picture.trim()) {
+                  googlePicture = gData.picture.trim();
+                }
+              }
+            } catch {
+              // Non-blocking: fall back to backend avatar_url
+            }
+
             const res = await googleLoginApi(googleToken);
             const apiData = res?.data;
             const token =
@@ -209,18 +226,30 @@ export const useAuthStore = create<AuthStore>()(
               throw new Error("Token autentikasi tidak ditemukan dari server.");
             }
 
+            const isAdminAccount = apiUser?.role === "admin";
+            const backendAvatar = apiUser?.avatar_url || "";
+            const isBrokenOrPlaceholderBackendAvatar =
+              !backendAvatar ||
+              backendAvatar.includes("ui-avatars.com") ||
+              backendAvatar.includes("/storage/");
+            const resolvedAvatar =
+              !isAdminAccount && googlePicture && isBrokenOrPlaceholderBackendAvatar
+                ? googlePicture
+                : backendAvatar || (!isAdminAccount && googlePicture ? googlePicture : MOCK_USER.avatarUrl);
+
             const mappedUser: User = apiUser
               ? {
                   id: String(apiUser.id),
                   name: apiUser.name || "Pengguna Google",
                   email: apiUser.email || "",
-                  role: apiUser.role === "admin" ? "admin" : "customer",
-                  avatarUrl: apiUser.avatar_url || MOCK_USER.avatarUrl,
+                  role: isAdminAccount ? "admin" : "customer",
+                  avatarUrl: resolvedAvatar,
                   phone: apiUser.phone || null,
                 }
               : {
                   ...MOCK_USER,
                   name: "Pengguna Google",
+                  avatarUrl: googlePicture || MOCK_USER.avatarUrl,
                 };
 
             const mappedRole: "guest" | "user" | "admin" =
@@ -243,6 +272,17 @@ export const useAuthStore = create<AuthStore>()(
               isAuthenticated: true,
               isLoading: false,
             });
+
+            // Sync fresh Google profile photo into backend DB if backend had placeholder/broken avatar
+            if (
+              !isAdminAccount &&
+              googlePicture &&
+              isBrokenOrPlaceholderBackendAvatar
+            ) {
+              updateUserProfile({ avatar_url: googlePicture }).catch(() => {
+                // Non-blocking sync
+              });
+            }
           } catch (err) {
             const message =
               err instanceof Error ? err.message : "Gagal login dengan Google";

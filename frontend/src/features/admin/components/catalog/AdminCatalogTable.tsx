@@ -483,6 +483,32 @@ export function AdminCatalogTable({
               <EditIcon className="w-4.5 h-4.5 text-white shrink-0" strokeWidth={2} />
               <span>Edit</span>
             </button>
+            {onArchiveItem && (
+              <button
+                type="button"
+                onClick={() => {
+                  onArchiveItem(activeMenuItem.id);
+                  setActiveMenuId(null);
+                  setMenuPos(null);
+                }}
+                className="flex items-center gap-3 w-full px-2 py-1.5 rounded-lg text-sm font-medium text-amber-300 hover:bg-white/5 text-left transition-colors cursor-pointer select-none"
+              >
+                <svg
+                  className="w-4.5 h-4.5 shrink-0"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M21 8v13H3V8" />
+                  <path d="M1 3h22v5H1z" />
+                  <path d="M10 12h4" />
+                </svg>
+                <span>Archive</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {

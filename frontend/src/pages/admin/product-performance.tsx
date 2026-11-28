@@ -125,6 +125,33 @@ export default function AdminProductPerformancePage() {
       }));
   }, [recentTransactions, resolvedProductId]);
 
+  const productChartData = React.useMemo(() => {
+    const rawChart = (
+      productRevenue as unknown as {
+        revenue_chart?: Array<{ day?: string; label?: string; revenue?: number; total?: number }>;
+      }
+    )?.revenue_chart;
+    if (Array.isArray(rawChart) && rawChart.length > 0) {
+      return rawChart.map((pt, idx) => ({
+        day: pt.day || pt.label || `Hari ${idx + 1}`,
+        revenue: Number(pt.revenue ?? pt.total ?? 0),
+      }));
+    }
+
+    if (productOrders.length === 0) return [];
+    const grouped = new Map<string, number>();
+    productOrders.forEach((order) => {
+      if (order.status !== "completed") return;
+      const numeric = parseInt(String(order.price).replace(/\D/g, ""), 10) || 0;
+      const dayKey = order.date || "Transaksi";
+      grouped.set(dayKey, (grouped.get(dayKey) ?? 0) + Math.round(numeric / 1000));
+    });
+    return Array.from(grouped.entries()).map(([day, revenue]) => ({
+      day,
+      revenue,
+    }));
+  }, [productRevenue, productOrders]);
+
   const isLoading =
     !router.isReady ||
     (!routeId && fallbackCatalogQuery.isLoading) ||
@@ -191,8 +218,8 @@ export default function AdminProductPerformancePage() {
 
               <section className="relative z-10">
                 <AdminProductRevenueChartCard
-                  isEmpty={true}
-                  data={[]}
+                  isEmpty={productChartData.length === 0}
+                  data={productChartData}
                 />
               </section>
 

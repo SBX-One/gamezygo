@@ -183,7 +183,32 @@ export default function CartPage() {
         });
       }
     }
-  }, [isAuthenticated, cartApiRes?.data?.items, isCartItemAvailable, removeCartMutation, removeItemFromStore]);
+
+    // Detect items silently pruned by backend (e.g. archived/delisted before GET /user/cart)
+    const apiIds = new Set(cartApiRes.data.items.map((i) => String(i.id)));
+    const prunedFromServer = storeCartItems.filter((localItem) => {
+      const idStr = String(localItem.productId);
+      const titleLower = (localItem.product?.title || "").toLowerCase().trim();
+      const isOwned =
+        ownedGameIds.has(idStr) || (titleLower ? ownedGameIds.has(titleLower) : false);
+      return !isOwned && !apiIds.has(idStr) && !notifiedUnavailableRef.current.has(idStr);
+    });
+
+    if (prunedFromServer.length > 0) {
+      prunedFromServer.forEach((item) => {
+        notifiedUnavailableRef.current.add(String(item.productId));
+        removeItemFromStore(String(item.productId));
+      });
+      const names = prunedFromServer
+        .map((i) => `"${i.product?.title || "Produk"}"`)
+        .join(", ");
+      setToastMessage({
+        type: "error",
+        title: "Produk Tidak Tersedia",
+        description: `${names} sudah tidak tersedia (diarsipkan/di-delist) dan telah dihapus dari keranjang Anda.`,
+      });
+    }
+  }, [isAuthenticated, cartApiRes?.data?.items, storeCartItems, ownedGameIds, isCartItemAvailable, removeCartMutation, removeItemFromStore]);
 
   // Auto-cleanup: If backend cart database returns items that the user already owns in Library,
   // silently delete them from the database so cart in DB stays clean!

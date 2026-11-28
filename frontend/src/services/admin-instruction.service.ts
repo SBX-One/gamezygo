@@ -152,6 +152,7 @@ export const adminInstructionService = {
   async createInstruction(payload: {
     title: string;
     content: string;
+    status?: "draft" | "published";
   }): Promise<InstructionTemplate> {
     const response = await apiClient.post<{ data?: BackendInstructionRow }>(
       "/admin/instructions",
@@ -162,7 +163,7 @@ export const adminInstructionService = {
 
   async updateInstruction(
     id: string | number,
-    payload: { title?: string; content?: string }
+    payload: { title?: string; content?: string; status?: "draft" | "published" }
   ): Promise<InstructionTemplate> {
     const response = await apiClient.put<{ data?: BackendInstructionRow }>(
       `/admin/instructions/${id}`,

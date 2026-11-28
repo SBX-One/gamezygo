@@ -86,7 +86,7 @@ export default function AdminCategoriesPage() {
   );
 
   const LOCKED_PRODUCT_GROUPS = React.useMemo(
-    () => ["genre", "launcher", "platform"],
+    () => ["genre", "launcher", "platform", "promotion"],
     []
   );
 
@@ -142,12 +142,27 @@ export default function AdminCategoriesPage() {
           subCategories: defaultLauncherSubs,
         };
 
+    const existingPromotion = rawList.find(
+      (c) => c.title.trim().toLowerCase() === "promotion"
+    );
+    const promotionGroup = existingPromotion ?? {
+      id: "virtual-promotion",
+      title: "Promotion",
+      scope: "product" as const,
+      subCategories: [],
+    };
+
     const otherGroups = rawList.filter((c) => {
       const lower = c.title.trim().toLowerCase();
-      return lower !== "genre" && lower !== "launcher" && lower !== "platform";
+      return (
+        lower !== "genre" &&
+        lower !== "launcher" &&
+        lower !== "platform" &&
+        lower !== "promotion"
+      );
     });
 
-    return [genreGroup, launcherGroup, ...otherGroups];
+    return [genreGroup, launcherGroup, promotionGroup, ...otherGroups];
   }, [serverResult, categories]);
 
   // 1. Add new category button clicked on column

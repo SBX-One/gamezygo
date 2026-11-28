@@ -47,7 +47,7 @@ export function useUpdateAdminInstruction() {
       data,
     }: {
       id: string | number;
-      data: { title?: string; content?: string };
+      data: { title?: string; content?: string; status?: "draft" | "published" };
     }) => adminInstructionService.updateInstruction(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ADMIN_INSTRUCTION_KEYS.all });

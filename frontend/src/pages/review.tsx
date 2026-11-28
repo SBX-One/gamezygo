@@ -555,14 +555,7 @@ export default function ReviewPage({ isDashboardMode = false }: ReviewPageProps)
     }
 
     const ratingStars = selectedRating > 0 ? `${selectedRating} Star` : "5 Star";
-    const imageUrls =
-      attachedImages.length > 0
-        ? attachedImages.map((img) => img.url)
-        : [
-            "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2358720/header.jpg",
-            "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/271590/header.jpg",
-            "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1174180/header.jpg",
-          ];
+    const imageUrls = attachedImages.map((img) => img.url);
 
     const newReview: ReviewItem = {
       id: `rev-${Date.now()}`,
@@ -572,22 +565,10 @@ export default function ReviewPage({ isDashboardMode = false }: ReviewPageProps)
       review: modalComment.trim().startsWith("“")
         ? modalComment.trim()
         : `“${modalComment.trim()}”`,
-      gameName: "Black Myth Wukong, 2+",
+      gameName: "Gamezygo",
       images: imageUrls,
     };
 
-    // 1. Immediately save locally so that it appears without waiting and persists
-    saveReviewLocally(newReview);
-    setReviews((prev) => [newReview, ...prev]);
-
-    // 2. Instantly close modal, reset inputs, and show success toast (Zero latency optimistic UI)
-    setIsModalOpen(false);
-    setQuickFeedback("");
-    setGuestOpinionInput("");
-    handleClearAll();
-    handleToast("Ulasan Anda berhasil ditambahkan!", "success");
-
-    // 3. Fire backend sync silently in background without blocking UI
     const formData = new FormData();
     formData.append("review", modalComment.trim());
     formData.append("comment", modalComment.trim());
@@ -599,9 +580,20 @@ export default function ReviewPage({ isDashboardMode = false }: ReviewPageProps)
     formData.append("rating", String(selectedRating || 5));
 
     createReviewMutation.mutate(formData, {
-      onError: (err) => {
-        // Keep optimistic state active and silently log background sync error
-        console.debug("Background review sync:", err);
+      onSuccess: () => {
+        saveReviewLocally(newReview);
+        setReviews((prev) => [newReview, ...prev]);
+        setIsModalOpen(false);
+        setQuickFeedback("");
+        setGuestOpinionInput("");
+        handleClearAll();
+        handleToast("Ulasan Anda berhasil ditambahkan!", "success");
+      },
+      onError: (err: unknown) => {
+        const errMsg =
+          (err as { response?: { data?: { message?: string } } })?.response?.data
+            ?.message || "Gagal mengirim ulasan. Pastikan Anda sudah login dan coba lagi.";
+        handleToast(errMsg, "error");
       },
     });
   };
@@ -1036,7 +1028,8 @@ export default function ReviewPage({ isDashboardMode = false }: ReviewPageProps)
                           rating={item.rating}
                           review={item.review}
                           gameName={item.gameName}
-                          images={item.images}
+                          images={item.images && item.images.length > 0 ? item.images : undefined}
+                          adminReply={item.adminReply}
                           className="h-full shadow-none"
                         />
                       ))}

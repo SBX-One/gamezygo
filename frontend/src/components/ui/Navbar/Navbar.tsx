@@ -10,6 +10,7 @@ import {
   defaultSidebarSections,
 } from "@/components/ui/Sidebar";
 import { useUiStore } from "@/stores/use-ui-store";
+import { resolveImageUrl } from "@/utils/image-url";
 import type { NavbarProps, NavItem } from "./Navbar.types";
 
 /**
@@ -305,10 +306,20 @@ export function Navbar({
 }: NavbarProps) {
   const [internalSearch, setInternalSearch] = React.useState(searchValue ?? "");
   const [isProfileOpen, setIsProfileOpen] = React.useState(false);
+  const [avatarLoadError, setAvatarLoadError] = React.useState(false);
   const profileMenuRef = React.useRef<HTMLDivElement>(null);
   const { isMobileNavOpen, toggleMobileNav } = useUiStore();
   const [mounted, setMounted] = React.useState(false);
   const router = useRouter();
+
+  const resolvedAvatarUrl = React.useMemo(
+    () => (user?.avatarUrl ? resolveImageUrl(user.avatarUrl, "") : ""),
+    [user?.avatarUrl]
+  );
+
+  React.useEffect(() => {
+    setAvatarLoadError(false);
+  }, [resolvedAvatarUrl]);
 
   // Deteksi konteks sidebar (Storefront vs Dashboard)
   const isDashboardContext =
@@ -614,10 +625,12 @@ export function Navbar({
                     aria-label="Menu Pengguna"
                   >
                     <div className="w-7 h-7 rounded-full bg-deep-blue-700/80 border border-gradient-secondary overflow-hidden flex items-center justify-center shrink-0">
-                      {user?.avatarUrl ? (
+                      {resolvedAvatarUrl && !avatarLoadError ? (
                         <img
-                          src={user.avatarUrl}
-                          alt={user.name || "User Avatar"}
+                          src={resolvedAvatarUrl}
+                          alt={user?.name || "User Avatar"}
+                          referrerPolicy="no-referrer"
+                          onError={() => setAvatarLoadError(true)}
                           className="w-full h-full object-cover"
                         />
                       ) : user?.avatarFallback ? (
@@ -646,10 +659,12 @@ export function Navbar({
                       {/* User Info Header */}
                       <div className="px-3 py-2 border-b border-white/10 flex items-center gap-2.5">
                         <div className="w-8 h-8 rounded-full bg-deep-blue-700/80 border border-gradient-secondary overflow-hidden flex items-center justify-center shrink-0">
-                          {user?.avatarUrl ? (
+                          {resolvedAvatarUrl && !avatarLoadError ? (
                             <img
-                              src={user.avatarUrl}
-                              alt={user.name || "User Avatar"}
+                              src={resolvedAvatarUrl}
+                              alt={user?.name || "User Avatar"}
+                              referrerPolicy="no-referrer"
+                              onError={() => setAvatarLoadError(true)}
                               className="w-full h-full object-cover"
                             />
                           ) : (

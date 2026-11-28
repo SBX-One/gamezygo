@@ -185,21 +185,36 @@ export function AdminAddProductLauncherSection({
     return list;
   }, [adminCategoriesData]);
 
-  // Dynamically load sections from Product Section Management
+  // Dynamically load sections from Product Section Management + Promotion category sub-categories (BUG-033)
   const { data: serverSections } = useAdminSections();
   const promotionOptions = React.useMemo(() => {
-    if (serverSections && serverSections.length > 0) {
-      const customOptions = serverSections.map((s) => ({
-        label: s.title,
-        value: s.title,
-      }));
-      return [
-        { label: "Pilih section", value: "" },
-        ...customOptions,
-      ];
-    }
-    return PROMOTION_SECTION_OPTIONS;
-  }, [serverSections]);
+    const options: Array<{ label: string; value: string }> = [
+      { label: "Pilih section", value: "" },
+    ];
+    const seen = new Set<string>();
+
+    (serverSections ?? []).forEach((s) => {
+      const title = (s.title || "").trim();
+      if (title && !seen.has(title.toLowerCase())) {
+        seen.add(title.toLowerCase());
+        options.push({ label: title, value: title });
+      }
+    });
+
+    (adminCategoriesData?.productCategories ?? []).forEach((group) => {
+      if (group.title.trim().toLowerCase() === "promotion") {
+        (group.subCategories ?? []).forEach((sub) => {
+          const name = sub.name.trim();
+          if (name && !seen.has(name.toLowerCase())) {
+            seen.add(name.toLowerCase());
+            options.push({ label: name, value: name });
+          }
+        });
+      }
+    });
+
+    return options.length > 1 ? options : PROMOTION_SECTION_OPTIONS;
+  }, [serverSections, adminCategoriesData]);
 
   return (
     <div className={cn("flex flex-col gap-6 w-full", className)}>

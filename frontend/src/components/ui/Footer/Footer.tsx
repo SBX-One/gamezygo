@@ -2,6 +2,7 @@ import * as React from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
+import { useBlogs } from "@/hooks/use-blogs";
 import type { FooterProps, FooterColumn, SocialLink } from "./Footer.types";
 
 /**
@@ -56,24 +57,19 @@ const defaultFooterColumns: FooterColumn[] = [
   {
     title: "Menu",
     links: [
-      { label: "Katalog", href: "#" },
-      { label: "FAQ", href: "#" },
-      { label: "Promo Bundling", href: "#" },
-      { label: "Cara Order", href: "#" },
+      { label: "Toko", href: "/store" },
+      { label: "About", href: "/about" },
+      { label: "Bundling", href: "/bundle" },
+      { label: "Leader Board", href: "/leaderboard" },
     ],
   },
   {
     title: "Bantuan",
-    links: [{ label: "Chat Admin via Telegram", href: "#" }],
+    links: [{ label: "Chat Admin via Telegram", href: "https://t.me/gamezygo" }],
   },
   {
     title: "Informasi",
-    links: [
-      { label: "Apa itu steam sharing?", href: "#" },
-      { label: "Aturan pembelian", href: "#" },
-      { label: "Kelebihan & kekurangan", href: "#" },
-      { label: "Cek spesifikasi game", href: "#" },
-    ],
+    links: [{ label: "Berita & Panduan Gamezygo", href: "/blogs" }],
   },
 ];
 
@@ -87,13 +83,32 @@ export function Footer({
   brandName = "Gamezygo",
   brandLogo,
   brandHref = "/",
-  columns = defaultFooterColumns,
+  columns,
   socialTitle = "Sosial Media",
   socialLinks = defaultSocialLinks,
   className,
   ref,
   ...props
 }: FooterProps) {
+  const { data: blogsRes } = useBlogs(
+    { page: 1 },
+    { enabled: !columns, staleTime: 5 * 60 * 1000 }
+  );
+
+  const latestBlogs = (blogsRes?.data ?? []).slice(0, 4);
+  const infoLinks =
+    latestBlogs.length > 0
+      ? latestBlogs.map((blog) => ({
+          label: blog.title,
+          href: `/blogs/${blog.slug || blog.id}`,
+        }))
+      : defaultFooterColumns[2].links;
+
+  const resolvedColumns: FooterColumn[] = columns
+    ? columns
+    : defaultFooterColumns.map((col) =>
+        col.title === "Informasi" ? { ...col, links: infoLinks } : col
+      );
   return (
     <footer
       ref={ref}
@@ -163,33 +178,51 @@ export function Footer({
         </div>
 
         {/* Kolom 2, 3, 4: Navigasi Links (Menu, Bantuan, Informasi) */}
-        {columns.map((col, idx) => (
+        {resolvedColumns.map((col, idx) => (
           <div key={col.title || idx} className="flex flex-col gap-4 min-w-30">
             <h4 className="text-body-md font-semibold text-gray-50 tracking-normal">
               {col.title}
             </h4>
             <ul className="flex flex-col gap-4">
-              {col.links.map((link, linkIdx) => (
-                <li key={link.label || linkIdx}>
-                  {link.href ? (
-                    <Link
-                      href={link.href}
-                      onClick={link.onClick}
-                      className="text-body-md font-normal text-gray-400 hover:text-gray-50 transition-colors duration-150 block"
-                    >
-                      {link.label}
-                    </Link>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={link.onClick}
-                      className="text-body-md font-normal text-gray-400 hover:text-gray-50 transition-colors duration-150 text-left cursor-pointer"
-                    >
-                      {link.label}
-                    </button>
-                  )}
-                </li>
-              ))}
+              {col.links.map((link, linkIdx) => {
+                const isExternal = Boolean(
+                  link.href && /^https?:\/\//i.test(link.href)
+                );
+
+                return (
+                  <li key={`${link.label}-${linkIdx}`}>
+                    {link.href ? (
+                      isExternal ? (
+                        <a
+                          href={link.href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={link.onClick}
+                          className="text-body-md font-normal text-gray-400 hover:text-gray-50 transition-colors duration-150 block"
+                        >
+                          {link.label}
+                        </a>
+                      ) : (
+                        <Link
+                          href={link.href}
+                          onClick={link.onClick}
+                          className="text-body-md font-normal text-gray-400 hover:text-gray-50 transition-colors duration-150 block line-clamp-1"
+                        >
+                          {link.label}
+                        </Link>
+                      )
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={link.onClick}
+                        className="text-body-md font-normal text-gray-400 hover:text-gray-50 transition-colors duration-150 text-left cursor-pointer"
+                      >
+                        {link.label}
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           </div>
         ))}

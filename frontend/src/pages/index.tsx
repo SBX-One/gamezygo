@@ -1,4 +1,5 @@
 import * as React from "react";
+import dynamic from "next/dynamic";
 import Head from "next/head";
 import Image from "next/image";
 import { useRouter } from "next/router";
@@ -19,8 +20,15 @@ import {
   BlogCard,
   Skeleton,
   Toast,
-  CinematicLoader,
 } from "@/components/ui";
+
+const CinematicLoader = dynamic(
+  () =>
+    import("@/components/ui/CinematicLoader").then(
+      (mod) => mod.CinematicLoader
+    ),
+  { ssr: false }
+);
 import { useLandingAnimations } from "@/hooks/use-landing-animations";
 import { StoreLayout } from "@/components/layout";
 import { useAuthStore } from "@/stores/use-auth-store";
@@ -1041,7 +1049,7 @@ export default function LandingPage() {
         {/* ========================================================
             6. PANDUAN BERMAIN: 4 LANGKAH (Mulai Main Dengan 4 Langkah)
            ======================================================== */}
-        <section data-animate-section="how-to-play" className="w-full flex flex-col gap-8 py-6">
+        <section data-animate-section="how-to-play" className="w-full flex flex-col gap-8 py-6 [content-visibility:auto] [contain-intrinsic-size:auto_520px]">
           {/* Header Bar */}
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 w-full">
             <div data-animate="title-area" className="border-l-gradient-primary pl-8 pb-2 flex flex-col gap-1.5">
@@ -1168,7 +1176,7 @@ export default function LandingPage() {
         {/* ========================================================
             7. LEADERBOARD PREVIEW: Header + 2 Columns Table + Fade Shadow
            ======================================================== */}
-        <section data-animate-section="leaderboard" className="w-full flex flex-col items-center gap-12 text-center">
+        <section data-animate-section="leaderboard" className="w-full flex flex-col items-center gap-12 text-center [content-visibility:auto] [contain-intrinsic-size:auto_560px]">
           <div data-animate="header" className="flex justify-center w-full">
             <Header
               pillText="LEADERBOARD"
@@ -1232,7 +1240,7 @@ export default function LandingPage() {
         {/* ========================================================
             8. TESTIMONIAL PELANGGAN: Header + Infinite Moving Carousel
            ======================================================== */}
-        <section data-animate-section="testimonials" className="w-full flex flex-col items-center gap-6">
+        <section data-animate-section="testimonials" className="w-full flex flex-col items-center gap-6 [content-visibility:auto] [contain-intrinsic-size:auto_520px]">
           <div data-animate="header" className="w-full flex flex-col items-center">
             <Header
               pillText="TESTIMONIAL"
@@ -1329,7 +1337,7 @@ export default function LandingPage() {
         {/* ========================================================
             9. FAQ (PERTANYAAN UMUM): Left Title + Right Accordion
            ======================================================== */}
-        <section data-animate-section="faq" className="w-full flex flex-col lg:grid lg:grid-cols-7 gap-10 lg:gap-16 items-start py-6">
+        <section data-animate-section="faq" className="w-full flex flex-col lg:grid lg:grid-cols-7 gap-10 lg:gap-16 items-start py-6 [content-visibility:auto] [contain-intrinsic-size:auto_520px]">
           <div data-animate="left-column" className="flex flex-col w-fit  lg:col-span-3 gap-4 shrink-0 border-l-gradient-primary h-fit pl-6 sm:pl-8 pb-6">
             <span className="text-body-sm text-gray-400">
               FREQUENTLY ASKED QUESTION
@@ -1370,7 +1378,7 @@ export default function LandingPage() {
         {/* ========================================================
             10. BERITA GAMEZYGO: 2x2 Blog Cards Grid
            ======================================================== */}
-        <section data-animate-section="blogs" className="w-full flex flex-col gap-6">
+        <section data-animate-section="blogs" className="w-full flex flex-col gap-6 [content-visibility:auto] [contain-intrinsic-size:auto_540px]">
           <div data-animate="header">
             <SectionHeader
               type="outer"
@@ -1397,7 +1405,7 @@ export default function LandingPage() {
         {/* ========================================================
             11. KOMUNITAS GAMEZYGO: Header + Community Cards Container
            ======================================================== */}
-        <section data-animate-section="community" className="w-full flex flex-col items-center gap-8 text-center">
+        <section data-animate-section="community" className="w-full flex flex-col items-center gap-8 text-center [content-visibility:auto] [contain-intrinsic-size:auto_540px]">
           {/* Header */}
           <div data-animate="header" className="w-full flex flex-col items-center">
             <Header

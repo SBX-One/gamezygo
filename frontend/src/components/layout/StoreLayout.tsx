@@ -1,11 +1,17 @@
 import * as React from "react";
+import dynamic from "next/dynamic";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 import { Navbar } from "@/components/ui/Navbar";
 import { Sidebar } from "@/components/ui/Sidebar";
 import { Footer } from "@/components/ui/Footer";
-import { FilterModal, type FilterValues } from "@/components/ui/FilterModal";
+import type { FilterValues } from "@/components/ui/FilterModal";
 import { useRouter } from "next/router";
+
+const FilterModal = dynamic(
+  () => import("@/components/ui/FilterModal").then((mod) => mod.FilterModal),
+  { ssr: false }
+);
 import { useUiStore } from "@/stores/use-ui-store";
 import { useAuthStore } from "@/stores/use-auth-store";
 import { useProductFilters } from "@/hooks/use-products";
@@ -296,7 +302,7 @@ export function StoreLayout({
       {/* ========================================================
           UNIVERSAL GLOBAL FILTER MODAL (Available across all pages)
          ======================================================== */}
-      {!onFilterClick && (
+      {!onFilterClick && isFilterModalOpen && (
         <FilterModal
           isOpen={isFilterModalOpen}
           variant="dialog"

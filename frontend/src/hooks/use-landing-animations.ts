@@ -1,10 +1,4 @@
 import * as React from "react";
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/dist/ScrollTrigger";
-
-if (typeof window !== "undefined") {
-  gsap.registerPlugin(ScrollTrigger);
-}
 
 interface UseLandingAnimationsOptions {
   enabled?: boolean;
@@ -14,12 +8,35 @@ export function useLandingAnimations({ enabled = true }: UseLandingAnimationsOpt
   React.useEffect(() => {
     if (!enabled || typeof window === "undefined") return;
 
-    // Small timeout to allow DOM layout & images/slides to settle
-    const timer = setTimeout(() => {
-      ScrollTrigger.refresh();
-    }, 100);
+    // Skip heavy GSAP ScrollTrigger setup on mobile or reduced-motion viewports
+    // to keep main-thread TBT low and initial paint immediate.
+    const isMobileViewport = window.innerWidth < 768;
+    const prefersReducedMotion = window.matchMedia?.(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+    if (isMobileViewport || prefersReducedMotion) return;
 
-    const ctx = gsap.context(() => {
+    let isCancelled = false;
+    let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+    let ctx: { revert: () => void } | null = null;
+
+    const initAnimations = async () => {
+      const [{ default: gsap }, { ScrollTrigger }] = await Promise.all([
+        import("gsap"),
+        import("gsap/dist/ScrollTrigger"),
+      ]);
+      if (isCancelled) return;
+
+      gsap.registerPlugin(ScrollTrigger);
+
+      // Small timeout to allow DOM layout & images/slides to settle
+      refreshTimer = setTimeout(() => {
+        if (!isCancelled) {
+          ScrollTrigger.refresh();
+        }
+      }, 100);
+
+      ctx = gsap.context(() => {
       // Default easing for all entrance animations
       const easeDefault = "power3.out";
 
@@ -655,11 +672,39 @@ export function useLandingAnimations({ enabled = true }: UseLandingAnimationsOpt
           );
         }
       }
-    });
+      });
+    };
+
+    const idleWindow = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+
+    let idleId: number | null = null;
+    let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
+
+    if (typeof idleWindow.requestIdleCallback === "function") {
+      idleId = idleWindow.requestIdleCallback(() => {
+        void initAnimations();
+      }, { timeout: 600 });
+    } else {
+      fallbackTimer = setTimeout(() => {
+        void initAnimations();
+      }, 150);
+    }
 
     return () => {
-      clearTimeout(timer);
-      ctx.revert();
+      isCancelled = true;
+      if (idleId !== null && typeof idleWindow.cancelIdleCallback === "function") {
+        idleWindow.cancelIdleCallback(idleId);
+      }
+      if (fallbackTimer !== null) {
+        clearTimeout(fallbackTimer);
+      }
+      if (refreshTimer !== null) {
+        clearTimeout(refreshTimer);
+      }
+      ctx?.revert();
     };
   }, [enabled]);
 }

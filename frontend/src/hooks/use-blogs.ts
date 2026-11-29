@@ -18,10 +18,15 @@ export const BLOG_KEYS = {
 /**
  * Hook to fetch blogs list with optional filters
  */
-export function useBlogs(params?: FetchBlogsParams) {
+export function useBlogs(
+  params?: FetchBlogsParams,
+  options?: { enabled?: boolean; staleTime?: number }
+) {
   return useQuery({
     queryKey: BLOG_KEYS.list(params),
     queryFn: () => fetchBlogs(params),
+    enabled: options?.enabled ?? true,
+    staleTime: options?.staleTime,
   });
 }
 

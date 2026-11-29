@@ -175,5 +175,32 @@ export const adminInstructionService = {
   async deleteInstruction(id: string | number): Promise<void> {
     await apiClient.delete(`/admin/instructions/${id}`);
   },
+
+  /**
+   * Upload an instruction image to S3/cloud storage (BUG-022)
+   * Endpoint: POST /api/v1/admin/instructions/images
+   */
+  async uploadImage(file: File): Promise<string> {
+    const formData = new FormData();
+    formData.append("image", file);
+    const response = await apiClient.post<{
+      url?: string;
+      data?: { url?: string; image_url?: string };
+      file?: { url?: string };
+    }>("/admin/instructions/images", formData, {
+      headers: { "Content-Type": undefined },
+    });
+    const payload = response.data;
+    const uploadedUrl =
+      payload?.data?.url ||
+      payload?.data?.image_url ||
+      payload?.url ||
+      payload?.file?.url ||
+      "";
+    if (!uploadedUrl) {
+      throw new Error("URL gambar tidak ditemukan pada respons server.");
+    }
+    return uploadedUrl;
+  },
 };
 

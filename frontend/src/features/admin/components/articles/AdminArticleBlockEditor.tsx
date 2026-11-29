@@ -16,6 +16,7 @@ export interface AdminArticleBlockEditorProps {
   onBlocksChange: (blocks: ArticleEditorBlock[]) => void;
   activeBlockId: string | null;
   onActiveBlockChange: (id: string | null) => void;
+  onUploadImage?: (file: File) => Promise<string | null>;
   zoom?: number;
   hideTitle?: boolean;
   className?: string;
@@ -101,6 +102,7 @@ export function AdminArticleBlockEditor({
   onBlocksChange,
   activeBlockId,
   onActiveBlockChange,
+  onUploadImage,
   zoom = 100,
   hideTitle = false,
   className,
@@ -495,20 +497,34 @@ export function AdminArticleBlockEditor({
     setSlashMenuState({ isOpen: false, blockId: null, query: "" });
   };
 
-  const handleImageUpload = (
+  const handleImageUpload = async (
     blockId: string,
     e: React.ChangeEvent<HTMLInputElement>
   ) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
 
-    const applyImageUrl = (dataUrl: string) => {
+    const applyImageUrl = (url: string) => {
       onBlocksChange(
         blocks.map((b) =>
-          b.id === blockId ? { ...b, imageUrl: dataUrl } : b
+          b.id === blockId ? { ...b, imageUrl: url } : b
         )
       );
     };
+
+    // Prefer S3/cloud upload handler when provided (e.g. BUG-022 instruction images)
+    if (onUploadImage) {
+      try {
+        const uploadedUrl = await onUploadImage(file);
+        if (uploadedUrl) {
+          applyImageUrl(uploadedUrl);
+          return;
+        }
+      } catch {
+        // Fall back to compressed local preview if upload fails
+      }
+    }
 
     const reader = new FileReader();
     reader.onload = () => {
@@ -544,7 +560,6 @@ export function AdminArticleBlockEditor({
       img.src = rawDataUrl;
     };
     reader.readAsDataURL(file);
-    e.target.value = "";
   };
 
   const handleDeleteBlock = (id: string) => {

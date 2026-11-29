@@ -22,6 +22,7 @@ import {
   useCreateAdminInstruction,
   useUpdateAdminInstruction,
 } from "@/hooks/use-admin-instructions";
+import { adminInstructionService } from "@/services/admin-instruction.service";
 
 const ChevronRightIcon = (props: React.SVGProps<SVGSVGElement>) => (
   <svg
@@ -311,6 +312,18 @@ export default function AdminAddNewInstructionPage() {
     void submitInstruction("Draft instruksi berhasil disimpan!", false, "draft");
   };
 
+  // Upload instruction image to S3 via POST /api/v1/admin/instructions/images (BUG-022)
+  const handleUploadInstructionImage = async (file: File): Promise<string | null> => {
+    try {
+      const url = await adminInstructionService.uploadImage(file);
+      showToast("Gambar instruksi berhasil diunggah!");
+      return url;
+    } catch {
+      showToast("Gagal mengunggah gambar ke server, menggunakan pratinjau lokal.");
+      return null;
+    }
+  };
+
   // Publish Handler
   const handlePublish = () => {
     void submitInstruction("Instruksi berhasil dipublikasikan!", true, "published");
@@ -456,6 +469,7 @@ export default function AdminAddNewInstructionPage() {
                 onBlocksChange={handleBlocksChange}
                 activeBlockId={activeBlockId}
                 onActiveBlockChange={setActiveBlockId}
+                onUploadImage={handleUploadInstructionImage}
                 zoom={zoom}
                 hideTitle={true}
               />

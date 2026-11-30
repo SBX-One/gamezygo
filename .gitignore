@@ -4,3 +4,7 @@ GEMINI.md
 /.agents/mcp_config.json
 README_SETUP_BACKUP.md
 
+
+
+.vercel
+.env*

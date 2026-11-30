@@ -132,21 +132,21 @@ class OrderRepository implements OrderRepositoryInterface
 
                 $subtotalPrice += $unitPrice;
                 $itemsData[] = [
-                    'product'   => $product,
+                    'product' => $product,
                     'unitPrice' => $unitPrice,
                 ];
             }
 
             $order = Order::create([
-                'user_id'         => $user->id,
-                'order_code'      => $orderCode,
-                'voucher_id'      => null,
-                'subtotal_price'  => $subtotalPrice,
+                'user_id' => $user->id,
+                'order_code' => $orderCode,
+                'voucher_id' => null,
+                'subtotal_price' => $subtotalPrice,
                 'discount_amount' => 0,
-                'total_price'     => $subtotalPrice,
-                'status'          => 'pending',
-                'expired_at'      => now()->addHours(24),
-                'paid_at'         => null,
+                'total_price' => $subtotalPrice,
+                'status' => 'pending',
+                'expired_at' => now()->addHours(24),
+                'paid_at' => null,
             ]);
 
             $allocationService = app(CredentialAllocationService::class);
@@ -154,8 +154,8 @@ class OrderRepository implements OrderRepositoryInterface
             foreach ($itemsData as $item) {
                 $orderItem = $order->items()->create([
                     'purchasable_type' => Product::class,
-                    'purchasable_id'   => $item['product']->id,
-                    'price'            => $item['unitPrice'],
+                    'purchasable_id' => $item['product']->id,
+                    'price' => $item['unitPrice'],
                 ]);
 
                 // Anti-Double Allocation Concurrency Control

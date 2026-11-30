@@ -3,6 +3,7 @@
 namespace Tests\Feature\User;
 
 use App\Models\File;
+use App\Models\GameCredential;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
@@ -858,14 +859,14 @@ class OrderTest extends TestCase
             'discount_price' => 0,
         ]);
 
-        $credA = \App\Models\GameCredential::create([
+        $credA = GameCredential::create([
             'product_id' => $productA->id,
             'username' => encrypt('user_a'),
             'password' => encrypt('pass_a'),
             'status' => 'available',
         ]);
 
-        $credB = \App\Models\GameCredential::create([
+        $credB = GameCredential::create([
             'product_id' => $productB->id,
             'username' => encrypt('user_b'),
             'password' => encrypt('pass_b'),
@@ -953,13 +954,13 @@ class OrderTest extends TestCase
         $token = auth('api')->login($user);
 
         $archived = Product::factory()->create([
-            'status'      => 'archive',
+            'status' => 'archive',
             'archived_at' => now(),
         ]);
 
         $response = $this->withHeader('Authorization', "Bearer {$token}")
             ->postJson('/api/v1/user/orders', [
-                'item_type'  => 'product',
+                'item_type' => 'product',
                 'product_id' => $archived->id,
             ]);
 
@@ -993,7 +994,7 @@ class OrderTest extends TestCase
 
         // Archived product should have been detached from user cart items
         $this->assertDatabaseMissing('user_cart_items', [
-            'user_id'    => $user->id,
+            'user_id' => $user->id,
             'product_id' => $archived->id,
         ]);
     }
@@ -1004,35 +1005,35 @@ class OrderTest extends TestCase
         $otherUser = User::factory()->create(['status' => 'active']);
 
         $pendingOrder = Order::create([
-            'user_id'         => $user->id,
-            'order_code'      => 'ORD-20261127-001',
-            'subtotal_price'  => 100000,
+            'user_id' => $user->id,
+            'order_code' => 'ORD-20261127-001',
+            'subtotal_price' => 100000,
             'discount_amount' => 0,
-            'total_price'     => 100000,
-            'status'          => 'pending',
-            'expired_at'      => now()->addDay(),
+            'total_price' => 100000,
+            'status' => 'pending',
+            'expired_at' => now()->addDay(),
         ]);
 
         $settledOrder = Order::create([
-            'user_id'         => $user->id,
-            'order_code'      => 'ORD-20261127-002',
-            'subtotal_price'  => 200000,
+            'user_id' => $user->id,
+            'order_code' => 'ORD-20261127-002',
+            'subtotal_price' => 200000,
             'discount_amount' => 0,
-            'total_price'     => 200000,
-            'status'          => 'settled',
-            'expired_at'      => now()->addDay(),
-            'paid_at'         => now(),
+            'total_price' => 200000,
+            'status' => 'settled',
+            'expired_at' => now()->addDay(),
+            'paid_at' => now(),
         ]);
 
         // Other user order should not appear
         Order::create([
-            'user_id'         => $otherUser->id,
-            'order_code'      => 'ORD-20261127-999',
-            'subtotal_price'  => 300000,
+            'user_id' => $otherUser->id,
+            'order_code' => 'ORD-20261127-999',
+            'subtotal_price' => 300000,
             'discount_amount' => 0,
-            'total_price'     => 300000,
-            'status'          => 'pending',
-            'expired_at'      => now()->addDay(),
+            'total_price' => 300000,
+            'status' => 'pending',
+            'expired_at' => now()->addDay(),
         ]);
 
         $token = auth('api')->login($user);

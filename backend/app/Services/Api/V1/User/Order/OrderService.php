@@ -7,6 +7,7 @@ use App\Models\Product;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
 use App\Repositories\Contracts\Api\V1\User\Order\OrderRepositoryInterface;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 class OrderService
@@ -20,7 +21,7 @@ class OrderService
      *
      * @param  array<string, mixed>  $filters
      */
-    public function getUserOrders(User $user, array $filters = [], int $perPage = 10): \Illuminate\Contracts\Pagination\LengthAwarePaginator
+    public function getUserOrders(User $user, array $filters = [], int $perPage = 10): LengthAwarePaginator
     {
         return $this->orderRepository->getUserOrders($user, $filters, $perPage);
     }

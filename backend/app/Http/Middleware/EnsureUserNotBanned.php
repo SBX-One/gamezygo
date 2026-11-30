@@ -9,20 +9,20 @@ use Symfony\Component\HttpFoundation\Response;
 
 class EnsureUserNotBanned
 {
-  /**
-   * Handle an incoming request.
-   */
-  public function handle(Request $request, Closure $next): Response
-  {
-    $user = $request->user('api') ?? auth('api')->user() ?? $request->user('sanctum') ?? $request->user();
+    /**
+     * Handle an incoming request.
+     */
+    public function handle(Request $request, Closure $next): Response
+    {
+        $user = $request->user('api') ?? auth('api')->user() ?? $request->user('sanctum') ?? $request->user();
 
-    if ($user instanceof User && $user->status === 'banned') {
-      return response()->json([
-        'success' => false,
-        'message' => 'Your account has been banned. Please contact support.',
-      ], 403);
+        if ($user instanceof User && $user->status === 'banned') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Your account has been banned. Please contact support.',
+            ], 403);
+        }
+
+        return $next($request);
     }
-
-    return $next($request);
-  }
 }

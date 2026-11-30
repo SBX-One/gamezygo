@@ -15,4 +15,3 @@ Route::post('payments/webhook', [PaymentWebhookController::class, 'handleWebhook
 Route::middleware(['auth:api,sanctum', 'user.not_banned'])->prefix('user')->group(function () {
     Route::get('payments/{reference}/status', [PaymentController::class, 'status']);
 });
-

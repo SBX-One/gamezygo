@@ -3,6 +3,7 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Services\Loyalty\LoyaltyRewardService;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -102,7 +103,7 @@ class User extends Authenticatable implements JWTSubject
             'description' => $description,
         ]);
 
-        app(\App\Services\Loyalty\LoyaltyRewardService::class)->checkAndGenerateRewardVoucher($this, $oldPoints, $newPoints);
+        app(LoyaltyRewardService::class)->checkAndGenerateRewardVoucher($this, $oldPoints, $newPoints);
     }
 
     public function devices(): HasMany

@@ -431,7 +431,7 @@ class CartTest extends TestCase
         $token = auth('api')->login($user);
 
         $archived = Product::factory()->create([
-            'status'      => 'archive',
+            'status' => 'archive',
             'archived_at' => now(),
         ]);
 
@@ -468,16 +468,16 @@ class CartTest extends TestCase
         $token = auth('api')->login($user);
 
         $activeProduct = Product::factory()->create([
-            'name'           => 'Active Product',
-            'price'          => 100000,
+            'name' => 'Active Product',
+            'price' => 100000,
             'discount_price' => null,
-            'status'         => 'listing',
+            'status' => 'listing',
         ]);
 
         $archivedProduct = Product::factory()->create([
-            'name'        => 'De-listed Product',
-            'price'       => 200000,
-            'status'      => 'archive',
+            'name' => 'De-listed Product',
+            'price' => 200000,
+            'status' => 'archive',
             'archived_at' => now(),
         ]);
 
@@ -497,11 +497,11 @@ class CartTest extends TestCase
 
         // Database should be pruned of the archived product
         $this->assertDatabaseMissing('user_cart_items', [
-            'user_id'    => $user->id,
+            'user_id' => $user->id,
             'product_id' => $archivedProduct->id,
         ]);
         $this->assertDatabaseHas('user_cart_items', [
-            'user_id'    => $user->id,
+            'user_id' => $user->id,
             'product_id' => $activeProduct->id,
         ]);
     }

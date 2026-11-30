@@ -14,47 +14,47 @@ use Illuminate\Queue\SerializesModels;
 
 class VoucherAssignedMail extends Mailable implements ShouldQueue
 {
-  use Queueable, SerializesModels;
+    use Queueable, SerializesModels;
 
-  /**
-   * Create a new message instance.
-   */
-  public function __construct(
-    public User $user,
-    public Voucher $voucher
-  ) {}
+    /**
+     * Create a new message instance.
+     */
+    public function __construct(
+        public User $user,
+        public Voucher $voucher
+    ) {}
 
-  /**
-   * Get the message envelope.
-   */
-  public function envelope(): Envelope
-  {
-    $discountText = $this->voucher->discount_type === 'percentage'
-      ? "{$this->voucher->discount_amount}%"
-      : 'Rp ' . number_format((float) $this->voucher->discount_amount, 0, ',', '.');
+    /**
+     * Get the message envelope.
+     */
+    public function envelope(): Envelope
+    {
+        $discountText = $this->voucher->discount_type === 'percentage'
+          ? "{$this->voucher->discount_amount}%"
+          : 'Rp '.number_format((float) $this->voucher->discount_amount, 0, ',', '.');
 
-    return new Envelope(
-      subject: "[Gamezygo] Voucher Diskon {$discountText} Baru Untuk Anda: {$this->voucher->code}",
-    );
-  }
+        return new Envelope(
+            subject: "[Gamezygo] Voucher Diskon {$discountText} Baru Untuk Anda: {$this->voucher->code}",
+        );
+    }
 
-  /**
-   * Get the message content definition.
-   */
-  public function content(): Content
-  {
-    return new Content(
-      view: 'emails.voucher_assigned',
-    );
-  }
+    /**
+     * Get the message content definition.
+     */
+    public function content(): Content
+    {
+        return new Content(
+            view: 'emails.voucher_assigned',
+        );
+    }
 
-  /**
-   * Get the attachments for the message.
-   *
-   * @return array<int, Attachment>
-   */
-  public function attachments(): array
-  {
-    return [];
-  }
+    /**
+     * Get the attachments for the message.
+     *
+     * @return array<int, Attachment>
+     */
+    public function attachments(): array
+    {
+        return [];
+    }
 }

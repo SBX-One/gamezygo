@@ -11,6 +11,7 @@ use App\Models\UserDevice;
 use App\Models\UserPointHistory;
 use App\Models\UserSubscription;
 use App\Repositories\Contracts\Api\V1\Admin\User\AdminUserRepositoryInterface;
+use App\Services\Loyalty\LoyaltyRewardService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Storage;
 
@@ -256,7 +257,7 @@ class AdminUserRepository implements AdminUserRepositoryInterface
                 ]);
 
                 // Auto-generate loyalty reward voucher if 100-point threshold reached (TC-48 / FR-23)
-                app(\App\Services\Loyalty\LoyaltyRewardService::class)->checkAndGenerateRewardVoucher($user, $oldPoints, $newPoints);
+                app(LoyaltyRewardService::class)->checkAndGenerateRewardVoucher($user, $oldPoints, $newPoints);
             }
         }
 

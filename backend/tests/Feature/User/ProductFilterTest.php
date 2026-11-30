@@ -137,18 +137,18 @@ class ProductFilterTest extends TestCase
     public function test_guest_catalog_excludes_archived_and_draft_products(): void
     {
         Product::factory()->create([
-            'name'   => 'Active Cyberpunk',
+            'name' => 'Active Cyberpunk',
             'status' => 'listing',
         ]);
 
         Product::factory()->create([
-            'name'        => 'Archived Witcher',
-            'status'      => 'archive',
+            'name' => 'Archived Witcher',
+            'status' => 'archive',
             'archived_at' => now(),
         ]);
 
         Product::factory()->create([
-            'name'   => 'Draft Elden Ring',
+            'name' => 'Draft Elden Ring',
             'status' => 'draft',
         ]);
 
@@ -165,12 +165,12 @@ class ProductFilterTest extends TestCase
     public function test_guest_catalog_search_excludes_archived_and_draft_products(): void
     {
         Product::factory()->create([
-            'name'   => 'Valorant Active Edition',
+            'name' => 'Valorant Active Edition',
             'status' => 'listing',
         ]);
 
         Product::factory()->create([
-            'name'   => 'Valorant Archived Edition',
+            'name' => 'Valorant Archived Edition',
             'status' => 'archive',
         ]);
 
@@ -186,15 +186,15 @@ class ProductFilterTest extends TestCase
     public function test_guest_cannot_view_archived_or_draft_product_detail_by_slug(): void
     {
         $archivedProduct = Product::factory()->create([
-            'name'        => 'Secret Archived Game',
-            'slug'        => 'secret-archived-game',
-            'status'      => 'archive',
+            'name' => 'Secret Archived Game',
+            'slug' => 'secret-archived-game',
+            'status' => 'archive',
             'archived_at' => now(),
         ]);
 
         $draftProduct = Product::factory()->create([
-            'name'   => 'Secret Draft Game',
-            'slug'   => 'secret-draft-game',
+            'name' => 'Secret Draft Game',
+            'slug' => 'secret-draft-game',
             'status' => 'draft',
         ]);
 

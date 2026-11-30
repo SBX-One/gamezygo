@@ -8,7 +8,9 @@ use App\Models\ProductInstruction;
 use App\Models\ProductLauncherCategory;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class AdminInstructionTest extends TestCase
@@ -261,8 +263,8 @@ class AdminInstructionTest extends TestCase
 
     public function test_admin_can_upload_instruction_image(): void
     {
-        \Illuminate\Support\Facades\Storage::fake('public');
-        $file = \Illuminate\Http\UploadedFile::fake()->image('instruction_step.png', 600, 400);
+        Storage::fake('public');
+        $file = UploadedFile::fake()->image('instruction_step.png', 600, 400);
 
         $response = $this->withHeader('Authorization', "Bearer {$this->adminToken}")
             ->postJson('/api/v1/admin/instructions/images', [

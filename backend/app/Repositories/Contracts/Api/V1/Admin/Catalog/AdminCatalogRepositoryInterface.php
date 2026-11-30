@@ -4,6 +4,7 @@ namespace App\Repositories\Contracts\Api\V1\Admin\Catalog;
 
 use App\Models\Product;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Http\UploadedFile;
 
 interface AdminCatalogRepositoryInterface
 {
@@ -54,10 +55,9 @@ interface AdminCatalogRepositoryInterface
     /**
      * Bulk upload catalog products from a CSV/spreadsheet file.
      *
-     * @param  \Illuminate\Http\UploadedFile  $file
      * @return array<string, mixed>
      */
-    public function bulkUploadProducts(\Illuminate\Http\UploadedFile $file): array;
+    public function bulkUploadProducts(UploadedFile $file): array;
 
     /**
      * Get product CSV template content.

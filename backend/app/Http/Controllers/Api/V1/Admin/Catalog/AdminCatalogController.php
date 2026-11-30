@@ -201,32 +201,32 @@ class AdminCatalogController extends Controller
         ]);
     }
 
-  /**
-   * Bulk upload products from CSV or spreadsheet file.
-   */
-  public function bulkUpload(AdminCatalogBulkUploadRequest $request): JsonResponse
-  {
-    $file = $request->file('file');
-    $result = $this->catalogService->bulkUploadProducts($file);
+    /**
+     * Bulk upload products from CSV or spreadsheet file.
+     */
+    public function bulkUpload(AdminCatalogBulkUploadRequest $request): JsonResponse
+    {
+        $file = $request->file('file');
+        $result = $this->catalogService->bulkUploadProducts($file);
 
-    return response()->json([
-      'success' => true,
-      'message' => "Bulk product import processed: {$result['success_count']} imported, {$result['failed_count']} failed.",
-      'data'    => $result,
-    ], 200);
-  }
+        return response()->json([
+            'success' => true,
+            'message' => "Bulk product import processed: {$result['success_count']} imported, {$result['failed_count']} failed.",
+            'data' => $result,
+        ], 200);
+    }
 
-  /**
-   * Download CSV template for bulk product import.
-   */
-  public function downloadTemplate(): Response
-  {
-    $csv = $this->catalogService->getTemplateCsv();
-    $filename = 'product_import_template.csv';
+    /**
+     * Download CSV template for bulk product import.
+     */
+    public function downloadTemplate(): Response
+    {
+        $csv = $this->catalogService->getTemplateCsv();
+        $filename = 'product_import_template.csv';
 
-    return response($csv, 200, [
-      'Content-Type'        => 'text/csv; charset=UTF-8',
-      'Content-Disposition' => "attachment; filename=\"{$filename}\"",
-    ]);
-  }
+        return response($csv, 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+        ]);
+    }
 }

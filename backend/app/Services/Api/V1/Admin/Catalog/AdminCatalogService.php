@@ -176,7 +176,6 @@ class AdminCatalogService
     /**
      * Bulk upload catalog products from a CSV/spreadsheet file.
      *
-     * @param  UploadedFile  $file
      * @return array<string, mixed>
      */
     public function bulkUploadProducts(UploadedFile $file): array

@@ -812,21 +812,20 @@ class AdminVoucherRepository implements AdminVoucherRepositoryInterface
         ];
     }
 
-  /**
-   * Send notification email to users assigned to a voucher.
-   *
-   * @param  Voucher  $voucher
-   * @param  array<int>  $userIds
-   */
-  protected function notifyAssignedUsers(Voucher $voucher, array $userIds): void
-  {
-    $users = User::whereIn('id', $userIds)->whereNotNull('email')->get();
-    foreach ($users as $user) {
-      try {
-        Mail::to($user->email)->send(new VoucherAssignedMail($user, $voucher));
-      } catch (\Throwable $e) {
-        Log::warning("Failed to send voucher notification email to {$user->email}: " . $e->getMessage());
-      }
+    /**
+     * Send notification email to users assigned to a voucher.
+     *
+     * @param  array<int>  $userIds
+     */
+    protected function notifyAssignedUsers(Voucher $voucher, array $userIds): void
+    {
+        $users = User::whereIn('id', $userIds)->whereNotNull('email')->get();
+        foreach ($users as $user) {
+            try {
+                Mail::to($user->email)->send(new VoucherAssignedMail($user, $voucher));
+            } catch (\Throwable $e) {
+                Log::warning("Failed to send voucher notification email to {$user->email}: ".$e->getMessage());
+            }
+        }
     }
-  }
 }

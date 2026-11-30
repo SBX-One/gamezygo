@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\V1\Admin\Review\AdminReviewController;
 use App\Http\Controllers\Api\V1\Admin\User\AdminUserController;
 use App\Http\Controllers\Api\V1\Admin\Voucher\AdminVoucherController;
 use App\Http\Controllers\Api\V1\User\Community\CommunityController;
+use App\Http\Controllers\Api\V1\User\Payment\PaymentWebhookController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1/')
@@ -20,6 +21,9 @@ Route::prefix('v1/')
     ->group(function () {
         require __DIR__.'/v1/v1.php';
     });
+
+// Fallback alias without v1 prefix for /api/payments/webhook
+Route::match(['get', 'post'], 'payments/webhook', [PaymentWebhookController::class, 'handleWebhook']);
 
 // Direct alias without v1 prefix for /api/admin/game-requests
 Route::middleware(['auth:admin,api', 'admin.only'])

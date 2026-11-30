@@ -56,7 +56,7 @@ class AdminCatalogStoreRequest extends FormRequest
             'price' => ['required_without:steam_url', 'nullable', 'numeric', 'min:0'],
             'original_price' => ['nullable', 'numeric', 'min:0'],
             'thumbnail' => ['nullable'],
-            'status' => ['nullable', 'string', 'in:published,draft,listing,pre-order,archive'],
+            'status' => ['nullable', 'string', 'in:published,draft,listing,pre-order,archive,unlisted,delist'],
             'category_ids' => ['nullable', 'array'],
             'category_ids.*' => ['integer', 'exists:genre_categories,id'],
             'launcher_ids' => ['nullable', 'array'],

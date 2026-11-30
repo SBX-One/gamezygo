@@ -7,6 +7,9 @@ use App\Models\Product;
 use App\Models\User;
 use App\Repositories\Contracts\Api\V1\User\GameRequest\GameRequestRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 
 class GameRequestRepository implements GameRequestRepositoryInterface
 {
@@ -44,7 +47,19 @@ class GameRequestRepository implements GameRequestRepositoryInterface
      */
     public function getUserRequests(User $user, array $filters = [], int $perPage = 20): LengthAwarePaginator
     {
-        $query = $user->gameRequests();
+        $query = GameRequest::query()
+            ->where(function ($q) use ($user) {
+                $q->where('user_id', $user->id);
+
+                if (Schema::hasTable('game_request_users')) {
+                    $q->orWhereExists(function ($sub) use ($user) {
+                        $sub->select(DB::raw(1))
+                            ->from('game_request_users')
+                            ->whereColumn('game_request_users.game_request_id', 'game_requests.id')
+                            ->where('game_request_users.user_id', $user->id);
+                    });
+                }
+            });
 
         if (! empty($filters['search'])) {
             $search = trim((string) $filters['search']);
@@ -101,19 +116,47 @@ class GameRequestRepository implements GameRequestRepositoryInterface
     /**
      * Check if user has already requested this game with active/pending status.
      */
-    public function hasUserRequestedGame(User $user, string $steamUrl, ?string $appId = null): bool
+    public function hasUserRequestedGame(User $user, string $steamUrl, ?string $appId = null, ?string $gameName = null): bool
     {
-        return $user->gameRequests()
-            ->whereIn('status', ['pending', 'reviewed'])
-            ->where(function ($q) use ($steamUrl, $appId) {
+        $isCreator = $user->gameRequests()
+            ->where(function ($q) use ($steamUrl, $appId, $gameName) {
                 $q->where('steam_url', $steamUrl);
 
                 if ($appId) {
                     $q->orWhere('steam_url', 'like', "%/app/{$appId}%")
                         ->orWhere('steam_url', 'like', "%/app/{$appId}/%");
                 }
+
+                if ($gameName) {
+                    $q->orWhereRaw('LOWER(name) = ?', [strtolower(trim($gameName))]);
+                }
             })
             ->exists();
+
+        if ($isCreator) {
+            return true;
+        }
+
+        if (Schema::hasTable('game_request_users')) {
+            return DB::table('game_request_users')
+                ->join('game_requests', 'game_requests.id', '=', 'game_request_users.game_request_id')
+                ->where('game_request_users.user_id', $user->id)
+                ->where(function ($q) use ($steamUrl, $appId, $gameName) {
+                    $q->where('game_requests.steam_url', $steamUrl);
+
+                    if ($appId) {
+                        $q->orWhere('game_requests.steam_url', 'like', "%/app/{$appId}%")
+                            ->orWhere('game_requests.steam_url', 'like', "%/app/{$appId}/%");
+                    }
+
+                    if ($gameName) {
+                        $q->orWhereRaw('LOWER(game_requests.name) = ?', [strtolower(trim($gameName))]);
+                    }
+                })
+                ->exists();
+        }
+
+        return false;
     }
 
     /**
@@ -143,37 +186,69 @@ class GameRequestRepository implements GameRequestRepositoryInterface
     {
         $steamUrl = $data['steam_url'];
         $appId = $data['app_id'] ?? null;
+        $gameName = $data['name'] ?? null;
 
-        // Calculate existing requests for this game to compute new count
-        $existingCountQuery = GameRequest::query()->where(function ($q) use ($steamUrl, $appId) {
-            $q->where('steam_url', $steamUrl);
-            if ($appId) {
-                $q->orWhere('steam_url', 'like', "%/app/{$appId}%");
+        // Check if an existing game request already exists for this Steam URL or App ID
+        $existing = GameRequest::query()
+            ->where(function ($q) use ($steamUrl, $appId, $gameName) {
+                $q->where('steam_url', $steamUrl);
+                if ($appId) {
+                    $q->orWhere('steam_url', 'like', "%/app/{$appId}%")
+                        ->orWhere('steam_url', 'like', "%/app/{$appId}/%");
+                }
+                if ($gameName) {
+                    $q->orWhereRaw('LOWER(name) = ?', [strtolower(trim($gameName))]);
+                }
+            })
+            ->first();
+
+        if ($existing) {
+            $alreadyVoted = ($existing->user_id === $user->id)
+                || (Schema::hasTable('game_request_users') && DB::table('game_request_users')
+                    ->where('game_request_id', $existing->id)
+                    ->where('user_id', $user->id)
+                    ->exists());
+
+            if ($alreadyVoted) {
+                throw ValidationException::withMessages([
+                    'steam_url' => 'You have already requested this game.',
+                ]);
             }
-        });
 
-        $currentCount = $existingCountQuery->count();
-        $newCount = $currentCount + 1;
+            $existing->increment('request_count');
+            $existing->update([
+                'last_requested_at' => now(),
+            ]);
+
+            if (Schema::hasTable('game_request_users')) {
+                DB::table('game_request_users')->insertOrIgnore([
+                    'game_request_id' => $existing->id,
+                    'user_id' => $user->id,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            }
+
+            return $existing->fresh();
+        }
 
         $gameRequest = $user->gameRequests()->create([
             'name' => $data['name'],
             'steam_url' => $steamUrl,
-            'request_count' => $newCount,
+            'request_count' => 1,
             'note' => $data['note'] ?? null,
             'status' => 'pending',
             'admin_note' => null,
+            'last_requested_at' => now(),
         ]);
 
-        // Synchronize request_count across all matching requests
-        if ($currentCount > 0) {
-            GameRequest::query()
-                ->where(function ($q) use ($steamUrl, $appId) {
-                    $q->where('steam_url', $steamUrl);
-                    if ($appId) {
-                        $q->orWhere('steam_url', 'like', "%/app/{$appId}%");
-                    }
-                })
-                ->update(['request_count' => $newCount]);
+        if (Schema::hasTable('game_request_users')) {
+            DB::table('game_request_users')->insertOrIgnore([
+                'game_request_id' => $gameRequest->id,
+                'user_id' => $user->id,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
         }
 
         return $gameRequest;

@@ -7,6 +7,7 @@ use App\Models\Product;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
 use App\Repositories\Contracts\Api\V1\User\Order\OrderRepositoryInterface;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 class OrderService
@@ -16,10 +17,28 @@ class OrderService
     ) {}
 
     /**
+     * Get paginated orders for a user.
+     *
+     * @param  array<string, mixed>  $filters
+     */
+    public function getUserOrders(User $user, array $filters = [], int $perPage = 10): LengthAwarePaginator
+    {
+        return $this->orderRepository->getUserOrders($user, $filters, $perPage);
+    }
+
+    /**
      * Create a new order for user.
      */
     public function createOrder(User $user, array $data): Order
     {
+        if ($user->status === 'suspended') {
+            throw new \DomainException('Your account is currently suspended and cannot checkout products.');
+        }
+
+        if (($data['item_type'] ?? '') === 'cart') {
+            return $this->orderRepository->createOrderFromCart($user);
+        }
+
         if (($data['item_type'] ?? '') === 'subscription' || ! empty($data['subscription_plan_id'])) {
             $plan = SubscriptionPlan::where('is_active', true)->findOrFail($data['subscription_plan_id']);
 

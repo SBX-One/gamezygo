@@ -14,10 +14,12 @@ class GenreCategoryResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $isArr = is_array($this->resource);
+
         return [
-            'id' => $this->id,
-            'name' => $this->name,
-            'slug' => $this->slug,
+            'id' => $isArr ? $this->resource['id'] : $this->id,
+            'name' => $isArr ? $this->resource['name'] : $this->name,
+            'slug' => $isArr ? $this->resource['slug'] : $this->slug,
         ];
     }
 }

@@ -4,6 +4,7 @@ namespace App\Repositories\Contracts\Api\V1\Admin\Catalog;
 
 use App\Models\Product;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Http\UploadedFile;
 
 interface AdminCatalogRepositoryInterface
 {
@@ -50,4 +51,16 @@ interface AdminCatalogRepositoryInterface
      * Toggle or set archive status on a product.
      */
     public function archiveProduct(Product $product): Product;
+
+    /**
+     * Bulk upload catalog products from a CSV/spreadsheet file.
+     *
+     * @return array<string, mixed>
+     */
+    public function bulkUploadProducts(UploadedFile $file): array;
+
+    /**
+     * Get product CSV template content.
+     */
+    public function getTemplateCsv(): string;
 }

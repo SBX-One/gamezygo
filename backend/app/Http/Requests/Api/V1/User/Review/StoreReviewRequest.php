@@ -45,9 +45,27 @@ class StoreReviewRequest extends FormRequest
             'product_id' => ['nullable', 'integer', 'exists:products,id'],
             'order_item_id' => ['nullable', 'integer', 'exists:order_items,id'],
             'rating' => ['required', 'integer', 'min:1', 'max:5'],
-            'review' => ['required', 'string', 'min:3', 'max:2000'],
+            'review' => [
+                'required',
+                'string',
+                'min:3',
+                'max:2000',
+                'not_regex:/<\s*script|on\w+\s*=|javascript:/i',
+            ],
             'images' => ['nullable', 'array', 'max:10'],
             'images.*' => ['file', 'image', 'mimes:jpeg,jpg,png,webp', 'max:5120'],
+        ];
+    }
+
+    /**
+     * Get custom error messages for validator errors.
+     *
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'review.not_regex' => 'The review contains prohibited script or HTML tags.',
         ];
     }
 }

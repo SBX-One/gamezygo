@@ -22,7 +22,7 @@ Route::prefix('v1/')
     });
 
 // Direct alias without v1 prefix for /api/admin/game-requests
-Route::middleware(['auth:admin', 'admin.only'])
+Route::middleware(['auth:admin,api', 'admin.only'])
     ->prefix('admin')
     ->group(function () {
         Route::controller(AdminGameRequestController::class)
@@ -60,6 +60,7 @@ Route::middleware(['auth:admin', 'admin.only'])
             ->group(function () {
                 Route::get('/', 'index');
                 Route::post('/', 'store');
+                Route::post('/images', 'uploadImage');
                 Route::get('/{instructionId}', 'show')->whereNumber('instructionId');
                 Route::match(['put', 'patch', 'post'], '/{instructionId}', 'update')->whereNumber('instructionId');
                 Route::delete('/{instructionId}', 'destroy')->whereNumber('instructionId');

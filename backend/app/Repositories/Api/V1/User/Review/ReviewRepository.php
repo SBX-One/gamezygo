@@ -24,7 +24,7 @@ class ReviewRepository implements ReviewRepositoryInterface
 
         return Review::query()
             ->where('status', 'approved')
-            ->with(['user', 'images'])
+            ->with(['user', 'images', 'replies.admin', 'replies.user'])
             ->when($productId, function ($query) use ($productId) {
                 $query->where('product_id', $productId);
             })
@@ -48,7 +48,7 @@ class ReviewRepository implements ReviewRepositoryInterface
     public function getUserReviews(User $user, array $filters = []): Collection
     {
         $query = $user->reviews()
-            ->with(['user', 'images']);
+            ->with(['user', 'images', 'replies.admin', 'replies.user']);
 
         if (! empty($filters['product_id'])) {
             $query->where('product_id', $filters['product_id']);
@@ -70,7 +70,7 @@ class ReviewRepository implements ReviewRepositoryInterface
      */
     public function findReviewById(int $id): ?Review
     {
-        return Review::with(['user', 'images'])->find($id);
+        return Review::with(['user', 'images', 'replies.admin', 'replies.user'])->find($id);
     }
 
     /**
@@ -78,7 +78,7 @@ class ReviewRepository implements ReviewRepositoryInterface
      */
     public function findUserReview(User $user, int $id): ?Review
     {
-        return $user->reviews()->with(['user', 'images'])->where('id', $id)->first();
+        return $user->reviews()->with(['user', 'images', 'replies.admin', 'replies.user'])->where('id', $id)->first();
     }
 
     /**

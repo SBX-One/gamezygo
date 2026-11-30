@@ -9,6 +9,8 @@ use Laravel\Socialite\Facades\Socialite;
 
 class AuthService
 {
+    public const TOKEN_TTL_MINUTES = 43200; // 30 days (1 month)
+
     public function __construct(
         protected AuthRepositoryInterface $authRepository
     ) {}
@@ -20,13 +22,14 @@ class AuthService
     {
         $user = $this->authRepository->createUser($data);
 
+        auth('api')->setTTL(self::TOKEN_TTL_MINUTES);
         $token = auth('api')->login($user);
 
         return [
             'user' => $user,
             'token' => $token,
             'token_type' => 'Bearer',
-            'expires_in' => auth('api')->factory()->getTTL() * 60,
+            'expires_in' => self::TOKEN_TTL_MINUTES * 60,
         ];
     }
 
@@ -37,13 +40,14 @@ class AuthService
      */
     public function login(array $credentials): array
     {
+        auth('api')->setTTL(self::TOKEN_TTL_MINUTES);
         if (! $token = auth('api')->attempt($credentials)) {
             throw new Exception('Invalid email or password.');
         }
 
         $user = auth('api')->user();
 
-        if ($user->status !== 'active') {
+        if ($user->status === 'banned') {
             auth('api')->logout();
             throw new Exception("Your account is {$user->status}. Please contact support.");
         }
@@ -52,7 +56,7 @@ class AuthService
             'user' => $user,
             'token' => $token,
             'token_type' => 'Bearer',
-            'expires_in' => auth('api')->factory()->getTTL() * 60,
+            'expires_in' => self::TOKEN_TTL_MINUTES * 60,
         ];
     }
 
@@ -61,6 +65,7 @@ class AuthService
      */
     public function refreshToken(): array
     {
+        auth('api')->setTTL(self::TOKEN_TTL_MINUTES);
         $token = auth('api')->refresh();
         $user = auth('api')->user();
 
@@ -68,7 +73,7 @@ class AuthService
             'user' => $user,
             'token' => $token,
             'token_type' => 'Bearer',
-            'expires_in' => auth('api')->factory()->getTTL() * 60,
+            'expires_in' => self::TOKEN_TTL_MINUTES * 60,
         ];
     }
 
@@ -108,13 +113,18 @@ class AuthService
             'avatar_url' => $googleUser->getAvatar(),
         ]);
 
+        if ($user->status === 'banned') {
+            throw new Exception("Your account is {$user->status}. Please contact support.");
+        }
+
+        auth('api')->setTTL(self::TOKEN_TTL_MINUTES);
         $token = auth('api')->login($user);
 
         return [
             'user' => $user,
             'token' => $token,
             'token_type' => 'Bearer',
-            'expires_in' => auth('api')->factory()->getTTL() * 60,
+            'expires_in' => self::TOKEN_TTL_MINUTES * 60,
         ];
     }
 
@@ -138,13 +148,18 @@ class AuthService
             'avatar_url' => $googleData['avatar_url'] ?? null,
         ]);
 
+        if ($user->status === 'banned') {
+            throw new Exception("Your account is {$user->status}. Please contact support.");
+        }
+
+        auth('api')->setTTL(self::TOKEN_TTL_MINUTES);
         $jwtToken = auth('api')->login($user);
 
         return [
             'user' => $user,
             'token' => $jwtToken,
             'token_type' => 'Bearer',
-            'expires_in' => auth('api')->factory()->getTTL() * 60,
+            'expires_in' => self::TOKEN_TTL_MINUTES * 60,
         ];
     }
 

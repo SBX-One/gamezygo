@@ -16,6 +16,8 @@ class UserSubscriptionRepository implements UserSubscriptionRepositoryInterface
      */
     public function getActiveSubscription(User $user): ?UserSubscription
     {
+        UserSubscription::expireOutdated();
+
         return $user->subscriptions()
             ->where('status', 'active')
             ->where('expired_at', '>', now())

@@ -56,7 +56,7 @@ class AdminAnnouncementTest extends TestCase
         $response = $this->withHeader('Authorization', "Bearer {$userToken}")
             ->getJson('/api/v1/admin/announcements');
 
-        $response->assertStatus(401);
+        $response->assertStatus(403);
     }
 
     public function test_admin_can_retrieve_announcements_index_with_filters(): void

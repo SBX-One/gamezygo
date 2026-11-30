@@ -50,9 +50,12 @@ class OrderDetailResource extends JsonResource
                 'id' => $this->payment->id,
                 'payment_method' => $this->payment->payment_method,
                 'gateway_reference' => $this->payment->gateway_reference,
+                'snap_token' => $this->payment->snap_token ?? $this->payment->gateway_reference,
+                'payment_url' => $this->payment->payment_url ?? null,
                 'amount' => (int) $this->payment->amount,
                 'status' => $this->payment->status,
                 'paid_at' => $this->payment->paid_at?->toIso8601String(),
+                'expired_at' => $this->payment->expired_at?->toIso8601String(),
             ] : null,
         ];
     }

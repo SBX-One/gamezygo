@@ -368,4 +368,30 @@ class ReviewTest extends TestCase
 
         $response->assertStatus(404);
     }
+
+    public function test_xss_payload_in_review_is_rejected_with_422(): void
+    {
+        $user = User::factory()->create();
+        $product = Product::factory()->create();
+        $token = auth('api')->login($user);
+
+        $response = $this->withHeader('Authorization', "Bearer {$token}")
+            ->postJson('/api/v1/user/reviews', [
+                'product_id' => $product->id,
+                'rating' => 5,
+                'review' => "<script>alert('XSS')</script>",
+            ]);
+
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['review']);
+    }
+
+    public function test_security_headers_are_present_on_response(): void
+    {
+        $response = $this->getJson('/api/v1/products');
+
+        $response->assertHeader('X-Frame-Options', 'DENY')
+            ->assertHeader('X-Content-Type-Options', 'nosniff')
+            ->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    }
 }

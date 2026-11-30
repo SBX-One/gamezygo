@@ -49,7 +49,7 @@ Route::prefix('admin')
         });
 
         // Protected Admin Auth endpoints
-        Route::middleware(['auth:admin', 'admin.only'])
+        Route::middleware(['auth:admin,api', 'admin.only'])
             ->controller(AdminAuthController::class)
             ->group(function () {
                 Route::post('/refresh', 'refresh')->name('refresh');

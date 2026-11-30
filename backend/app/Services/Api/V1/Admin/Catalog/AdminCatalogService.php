@@ -5,6 +5,7 @@ namespace App\Services\Api\V1\Admin\Catalog;
 use App\Models\Product;
 use App\Repositories\Contracts\Api\V1\Admin\Catalog\AdminCatalogRepositoryInterface;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\ValidationException;
 
 class AdminCatalogService
@@ -170,5 +171,23 @@ class AdminCatalogService
         $product = $this->getProduct($id);
 
         return $this->catalogRepository->archiveProduct($product);
+    }
+
+    /**
+     * Bulk upload catalog products from a CSV/spreadsheet file.
+     *
+     * @return array<string, mixed>
+     */
+    public function bulkUploadProducts(UploadedFile $file): array
+    {
+        return $this->catalogRepository->bulkUploadProducts($file);
+    }
+
+    /**
+     * Get product CSV template content.
+     */
+    public function getTemplateCsv(): string
+    {
+        return $this->catalogRepository->getTemplateCsv();
     }
 }

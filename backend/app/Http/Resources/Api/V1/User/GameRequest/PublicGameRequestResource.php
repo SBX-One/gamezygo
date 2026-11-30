@@ -22,6 +22,8 @@ class PublicGameRequestResource extends JsonResource
             'status' => $this->status,
             'note' => $this->note,
             'admin_note' => $this->admin_note,
+            'product_id' => $this->product_id,
+            'product_slug' => $this->product?->slug,
             'created_at' => $this->created_at ? $this->created_at->toIso8601String() : null,
             'updated_at' => $this->updated_at ? $this->updated_at->toIso8601String() : null,
         ];

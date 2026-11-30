@@ -86,7 +86,7 @@ class GameRequestService
         }
 
         // 3. Condition: User already requested this game
-        if ($this->gameRequestRepository->hasUserRequestedGame($user, $normalizedSteamUrl, $appId)) {
+        if ($this->gameRequestRepository->hasUserRequestedGame($user, $normalizedSteamUrl, $appId, $gameName)) {
             throw ValidationException::withMessages([
                 'steam_url' => 'You have already requested this game.',
             ]);

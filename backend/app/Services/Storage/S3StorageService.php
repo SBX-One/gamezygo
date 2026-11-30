@@ -3,8 +3,10 @@
 namespace App\Services\Storage;
 
 use App\Models\Announcement;
+use App\Models\Blog;
 use App\Models\Community;
 use App\Models\File as FileModel;
+use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -136,6 +138,8 @@ class S3StorageService
             'announcements_updated' => 0,
             'communities_updated' => 0,
             'files_updated' => 0,
+            'blogs_updated' => 0,
+            'users_updated' => 0,
         ];
 
         // 1. Announcements
@@ -170,6 +174,30 @@ class S3StorageService
                 $stats['files_updated']++;
                 if (! $dryRun) {
                     $file->update(['file_path' => "{$s3BaseUrl}/{$path}"]);
+                }
+            }
+        }
+
+        // 4. Blogs
+        $blogs = Blog::where('banner_file_url', 'like', '%/storage/%')->get();
+        foreach ($blogs as $blog) {
+            $path = $this->extractRelativePath($blog->banner_file_url);
+            if ($path) {
+                $stats['blogs_updated']++;
+                if (! $dryRun) {
+                    $blog->update(['banner_file_url' => "{$s3BaseUrl}/{$path}"]);
+                }
+            }
+        }
+
+        // 5. User Avatars
+        $users = User::where('avatar_url', 'like', '%/storage/%')->get();
+        foreach ($users as $user) {
+            $path = $this->extractRelativePath($user->avatar_url);
+            if ($path) {
+                $stats['users_updated']++;
+                if (! $dryRun) {
+                    $user->update(['avatar_url' => "{$s3BaseUrl}/{$path}"]);
                 }
             }
         }

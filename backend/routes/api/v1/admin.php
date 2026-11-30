@@ -30,7 +30,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('admin')
     ->name('admin.')
-    ->middleware(['auth:admin', 'admin.only'])
+    ->middleware(['auth:admin,api', 'admin.only'])
     ->group(function () {
 
         // Dashboard & Analytics
@@ -49,6 +49,8 @@ Route::prefix('admin')
                 Route::get('/', 'index')->name('index');
                 Route::get('/archive', 'archiveIndex')->name('archive.index');
                 Route::match(['get', 'post'], '/steam-data', 'fetchSteamData')->name('steam-data');
+                Route::get('/bulk-template', 'downloadTemplate')->name('bulk-template');
+                Route::post('/bulk-upload', 'bulkUpload')->name('bulk-upload');
                 Route::post('/', 'store')->name('store');
                 Route::get('/{id}', 'show')->name('show');
                 Route::match(['put', 'post'], '/{id}', 'update')->name('update');
@@ -154,6 +156,7 @@ Route::prefix('admin')
             ->group(function () {
                 Route::get('/', 'index')->name('index');
                 Route::post('/', 'store')->name('store');
+                Route::post('/images', 'uploadImage')->name('upload_image');
                 Route::get('/{instructionId}', 'show')->name('show')->whereNumber('instructionId');
                 Route::match(['put', 'patch', 'post'], '/{instructionId}', 'update')->name('update')->whereNumber('instructionId');
                 Route::delete('/{instructionId}', 'destroy')->name('destroy')->whereNumber('instructionId');

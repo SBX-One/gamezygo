@@ -15,6 +15,19 @@ class ReviewResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $latestAdminReply = $this->replies ? $this->replies->whereNotNull('admin_id')->sortByDesc('created_at')->first() : null;
+        $adminReplyText = $latestAdminReply ? $latestAdminReply->message : null;
+
+        $repliesList = $this->replies ? $this->replies->map(function ($reply) {
+            return [
+                'id' => $reply->id,
+                'message' => $reply->message,
+                'author_name' => $reply->admin?->name ?? $reply->user?->name ?? 'Admin Gamezygo',
+                'is_admin' => ! empty($reply->admin_id),
+                'created_at' => $reply->created_at ? $reply->created_at->toIso8601String() : null,
+            ];
+        })->values() : [];
+
         return [
             'id' => $this->id,
             'user' => [
@@ -24,6 +37,8 @@ class ReviewResource extends JsonResource
             'review' => $this->review,
             'rating' => (int) $this->rating,
             'status' => $this->status,
+            'admin_reply' => $adminReplyText,
+            'replies' => $repliesList,
             'images' => $this->images->map(function ($image) {
                 $url = filter_var($image->file_path, FILTER_VALIDATE_URL)
                   ? $image->file_path

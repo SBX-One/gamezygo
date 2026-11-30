@@ -1,5 +1,4 @@
 import * as React from "react";
-import gsap from "gsap";
 import { cn } from "@/lib/utils";
 import type { CinematicLoaderProps } from "./CinematicLoader.types";
 
@@ -53,8 +52,16 @@ export function CinematicLoader({
       typeof window !== "undefined" &&
       new URLSearchParams(window.location.search).has("intro");
     const shouldForce = forceShow || isForcedByUrl;
+    const isMobileViewport =
+      typeof window !== "undefined" && window.innerWidth < 768;
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     const isAlreadyLoaded =
-      !shouldForce && Boolean(sessionStorage.getItem("gamezygo_loaded"));
+      !shouldForce &&
+      (Boolean(sessionStorage.getItem("gamezygo_loaded")) ||
+        isMobileViewport ||
+        prefersReducedMotion);
 
     if (isAlreadyLoaded) {
       setIsDismissed(true);
@@ -66,121 +73,129 @@ export function CinematicLoader({
     const originalOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
-    // Create GSAP Context for clean React 19 StrictMode lifecycle management
-    const ctx = gsap.context(() => {
-      const tl = gsap.timeline({
-        onComplete: () => {
-          document.body.style.overflow = originalOverflow;
-          setIsDismissed(true);
-          if (typeof window !== "undefined") {
-            sessionStorage.setItem("gamezygo_loaded", "true");
-          }
-          onComplete?.();
-        },
-      });
+    let isCancelled = false;
+    let ctx: { revert: () => void } | null = null;
 
-      // Initial positions & states
-      gsap.set(containerRef.current, { visibility: "visible" });
-      gsap.set(curtainPanelRef.current, { yPercent: 0 });
-      gsap.set(logoWrapperRef.current, { opacity: 0, scale: 0.95 });
-      gsap.set(centerContentRef.current, { opacity: 1, y: 0 });
-      gsap.set(hairlineRef.current, { scaleX: 0 });
+    void import("gsap").then(({ default: gsap }) => {
+      if (isCancelled) return;
 
-      // Counter state object for smooth interpolation
-      const counterProgress = { value: 0 };
-
-      // ========================================================
-      // 0.0s – 0.6s : Logo Entry
-      // ========================================================
-      tl.to(
-        logoWrapperRef.current,
-        {
-          opacity: 1,
-          scale: 1,
-          duration: 0.6,
-          ease: "power2.out",
-        },
-        0.0
-      );
-
-      // ========================================================
-      // 0.3s – 1.8s : Smooth Percentage Counter & Hairline Progress
-      // ========================================================
-      tl.to(
-        counterProgress,
-        {
-          value: 100,
-          duration: 1.5,
-          ease: "power2.inOut",
-          onUpdate: () => {
-            const current = Math.round(counterProgress.value);
-            const formatted = current < 10 ? `0${current}%` : `${current}%`;
-            if (counterRef.current) {
-              counterRef.current.textContent = formatted;
+      // Create GSAP Context for clean React 19 StrictMode lifecycle management
+      ctx = gsap.context(() => {
+        const tl = gsap.timeline({
+          onComplete: () => {
+            document.body.style.overflow = originalOverflow;
+            setIsDismissed(true);
+            if (typeof window !== "undefined") {
+              sessionStorage.setItem("gamezygo_loaded", "true");
             }
-
-            // Update status text dynamically based on progress milestone
-            if (statusRef.current) {
-              if (current < 35) {
-                statusRef.current.textContent = "INITIALIZING VAULT ENVIRONMENT";
-              } else if (current < 75) {
-                statusRef.current.textContent = "SYNCHRONIZING STEAM CLOUD";
-              } else if (current < 100) {
-                statusRef.current.textContent = "VERIFYING 2FA TOKENS";
-              } else {
-                statusRef.current.textContent = "VAULT READY — ACCESS GRANTED";
-              }
-            }
+            onComplete?.();
           },
-        },
-        0.3
-      );
+        });
 
-      tl.to(
-        hairlineRef.current,
-        {
-          scaleX: 1,
-          duration: 1.5,
-          ease: "power2.inOut",
-        },
-        0.3
-      );
+        // Initial positions & states
+        gsap.set(containerRef.current, { visibility: "visible" });
+        gsap.set(curtainPanelRef.current, { yPercent: 0 });
+        gsap.set(logoWrapperRef.current, { opacity: 0, scale: 0.95 });
+        gsap.set(centerContentRef.current, { opacity: 1, y: 0 });
+        gsap.set(hairlineRef.current, { scaleX: 0 });
 
-      // ========================================================
-      // 1.8s – 2.1s : Short Pause at 100% (200ms - 300ms)
-      // ========================================================
-      // Timeline naturally pauses here until the next action at 2.1s
+        // Counter state object for smooth interpolation
+        const counterProgress = { value: 0 };
 
-      // ========================================================
-      // 2.1s – 2.95s : Exit Animation (Dari Bawah ke Atas / Slide Up)
-      // ========================================================
-      // 1. Center Content floats up slightly and dissolves
-      tl.to(
-        centerContentRef.current,
-        {
-          opacity: 0,
-          y: -40,
-          duration: 0.4,
-          ease: "power2.in",
-        },
-        2.1
-      );
+        // ========================================================
+        // 0.0s – 0.6s : Logo Entry
+        // ========================================================
+        tl.to(
+          logoWrapperRef.current,
+          {
+            opacity: 1,
+            scale: 1,
+            duration: 0.6,
+            ease: "power2.out",
+          },
+          0.0
+        );
 
-      // 2. Entire Curtain Panel sweeps up to reveal landing page from bottom to top
-      tl.to(
-        curtainPanelRef.current,
-        {
-          yPercent: -100,
-          duration: 0.85,
-          ease: "power4.inOut",
-        },
-        2.15
-      );
-    }, containerRef);
+        // ========================================================
+        // 0.3s – 1.8s : Smooth Percentage Counter & Hairline Progress
+        // ========================================================
+        tl.to(
+          counterProgress,
+          {
+            value: 100,
+            duration: 1.5,
+            ease: "power2.inOut",
+            onUpdate: () => {
+              const current = Math.round(counterProgress.value);
+              const formatted = current < 10 ? `0${current}%` : `${current}%`;
+              if (counterRef.current) {
+                counterRef.current.textContent = formatted;
+              }
+
+              // Update status text dynamically based on progress milestone
+              if (statusRef.current) {
+                if (current < 35) {
+                  statusRef.current.textContent = "INITIALIZING VAULT ENVIRONMENT";
+                } else if (current < 75) {
+                  statusRef.current.textContent = "SYNCHRONIZING STEAM CLOUD";
+                } else if (current < 100) {
+                  statusRef.current.textContent = "VERIFYING 2FA TOKENS";
+                } else {
+                  statusRef.current.textContent = "VAULT READY — ACCESS GRANTED";
+                }
+              }
+            },
+          },
+          0.3
+        );
+
+        tl.to(
+          hairlineRef.current,
+          {
+            scaleX: 1,
+            duration: 1.5,
+            ease: "power2.inOut",
+          },
+          0.3
+        );
+
+        // ========================================================
+        // 1.8s – 2.1s : Short Pause at 100% (200ms - 300ms)
+        // ========================================================
+        // Timeline naturally pauses here until the next action at 2.1s
+
+        // ========================================================
+        // 2.1s – 2.95s : Exit Animation (Dari Bawah ke Atas / Slide Up)
+        // ========================================================
+        // 1. Center Content floats up slightly and dissolves
+        tl.to(
+          centerContentRef.current,
+          {
+            opacity: 0,
+            y: -40,
+            duration: 0.4,
+            ease: "power2.in",
+          },
+          2.1
+        );
+
+        // 2. Entire Curtain Panel sweeps up to reveal landing page from bottom to top
+        tl.to(
+          curtainPanelRef.current,
+          {
+            yPercent: -100,
+            duration: 0.85,
+            ease: "power4.inOut",
+          },
+          2.15
+        );
+      }, containerRef);
+    });
 
     return () => {
+      isCancelled = true;
       document.body.style.overflow = originalOverflow;
-      ctx.revert();
+      ctx?.revert();
     };
   }, [forceShow, onComplete]);
 

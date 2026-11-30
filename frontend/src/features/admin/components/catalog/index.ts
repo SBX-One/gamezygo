@@ -4,6 +4,7 @@ export * from "./AdminCatalogTable";
 export * from "./CatalogProductThumbnail";
 export * from "./AdminCatalogFilterPopover";
 export * from "./AdminCatalogAddModal";
+export * from "./AdminCatalogBulkUploadModal";
 export * from "./AdminCatalogDeleteModal";
 export * from "./AdminConfirmSaveModal";
 export * from "./AdminArchivedCatalogTable";

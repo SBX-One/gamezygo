@@ -6,6 +6,9 @@ export interface AdminCatalogActionButtonsProps {
   onViewArchived?: () => void;
   onEditProductSection?: () => void;
   onPoManagement?: () => void;
+  onBulkImport?: () => void;
+  onExportCsv?: () => void;
+  isExportingCsv?: boolean;
   viewArchivedLabel?: string;
   activeButton?: "archived" | "section" | "po" | null;
   className?: string;
@@ -15,6 +18,9 @@ export function AdminCatalogActionButtons({
   onViewArchived,
   onEditProductSection,
   onPoManagement,
+  onBulkImport,
+  onExportCsv,
+  isExportingCsv = false,
   viewArchivedLabel = "View Archived Product",
   activeButton,
   className,
@@ -47,6 +53,29 @@ export function AdminCatalogActionButtons({
       >
         PO Management
       </Button>
+
+      {onBulkImport && (
+        <Button
+          variant="inactive"
+          size="sm"
+          onClick={onBulkImport}
+          className="font-medium cursor-pointer"
+        >
+          Import CSV
+        </Button>
+      )}
+
+      {onExportCsv && (
+        <Button
+          variant="inactive"
+          size="sm"
+          isLoading={isExportingCsv}
+          onClick={onExportCsv}
+          className="font-medium cursor-pointer"
+        >
+          Export CSV
+        </Button>
+      )}
     </div>
   );
 }

@@ -9,6 +9,7 @@ interface BackendInstructionRow {
   id: number | string;
   title?: string;
   content?: string | null;
+  status?: string | null;
   is_used?: boolean;
   total_products?: number;
   created_at?: string | null;
@@ -34,19 +35,41 @@ export function parseInstructionContentToSteps(
   const blocks = parseContentToArticleBlocks(content);
   const steps: InstructionStep[] = [];
   let idx = 1;
-  for (const b of blocks) {
+  for (let i = 0; i < blocks.length; i++) {
+    const b = blocks[i];
     const text = b.content.replace(/<[^>]+>/g, "").trim();
     if (!text) continue;
+
+    if (b.type.startsWith("h")) {
+      const next = blocks[i + 1];
+      const nextText = next ? next.content.replace(/<[^>]+>/g, "").trim() : "";
+      if (next && !next.type.startsWith("h") && nextText) {
+        steps.push({
+          stepNumber: idx++,
+          title: text,
+          description: nextText,
+        });
+        i++;
+        continue;
+      }
+      steps.push({
+        stepNumber: idx++,
+        title: text,
+        description: "",
+      });
+      continue;
+    }
+
     steps.push({
       stepNumber: idx++,
-      title: b.type.startsWith("h") ? text : `Langkah ${steps.length + 1}`,
+      title: "",
       description: text,
     });
   }
   if (steps.length === 0 && content.trim()) {
     steps.push({
       stepNumber: 1,
-      title: fallbackTitle,
+      title: "",
       description: content.replace(/<[^>]+>/g, "").trim(),
     });
   }
@@ -54,11 +77,11 @@ export function parseInstructionContentToSteps(
 }
 
 function mapInstructionRow(row: BackendInstructionRow): InstructionTemplate {
-  const isUsed = Boolean(row.is_used || (row.total_products ?? 0) > 0);
+  const isExplicitDraft = String(row.status ?? "").toLowerCase() === "draft";
   return {
     id: String(row.id),
     title: String(row.title ?? "Untitled Instruction"),
-    badge: isUsed ? "Listed" : "Draft",
+    badge: isExplicitDraft ? "Draft" : "Listed",
     createdAt: formatDateLabel(row.created_at),
     lastEdit: row.last_edit ? `Last edit ${formatDateLabel(row.last_edit)}` : "Baru saja",
     steps: row.content ? parseInstructionContentToSteps(row.content, row.title) : [],
@@ -129,6 +152,7 @@ export const adminInstructionService = {
   async createInstruction(payload: {
     title: string;
     content: string;
+    status?: "draft" | "published";
   }): Promise<InstructionTemplate> {
     const response = await apiClient.post<{ data?: BackendInstructionRow }>(
       "/admin/instructions",
@@ -139,7 +163,7 @@ export const adminInstructionService = {
 
   async updateInstruction(
     id: string | number,
-    payload: { title?: string; content?: string }
+    payload: { title?: string; content?: string; status?: "draft" | "published" }
   ): Promise<InstructionTemplate> {
     const response = await apiClient.put<{ data?: BackendInstructionRow }>(
       `/admin/instructions/${id}`,
@@ -150,6 +174,33 @@ export const adminInstructionService = {
 
   async deleteInstruction(id: string | number): Promise<void> {
     await apiClient.delete(`/admin/instructions/${id}`);
+  },
+
+  /**
+   * Upload an instruction image to S3/cloud storage (BUG-022)
+   * Endpoint: POST /api/v1/admin/instructions/images
+   */
+  async uploadImage(file: File): Promise<string> {
+    const formData = new FormData();
+    formData.append("image", file);
+    const response = await apiClient.post<{
+      url?: string;
+      data?: { url?: string; image_url?: string };
+      file?: { url?: string };
+    }>("/admin/instructions/images", formData, {
+      headers: { "Content-Type": undefined },
+    });
+    const payload = response.data;
+    const uploadedUrl =
+      payload?.data?.url ||
+      payload?.data?.image_url ||
+      payload?.url ||
+      payload?.file?.url ||
+      "";
+    if (!uploadedUrl) {
+      throw new Error("URL gambar tidak ditemukan pada respons server.");
+    }
+    return uploadedUrl;
   },
 };
 

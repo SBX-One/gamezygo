@@ -23,6 +23,7 @@ import { OWNED_LIBRARY_GAMES } from "@/pages/library";
 import { useGameCredentials, useUserLibrary } from "@/hooks/use-library";
 import { useProductDetail } from "@/hooks/use-products";
 import { formatRupiah } from "@/utils/formatters";
+import { InstructionContentRenderer } from "@/components/shared/InstructionContentRenderer";
 
 // ============================================================================
 // SVG ICONS
@@ -90,6 +91,37 @@ const SendIcon = (props: React.SVGProps<SVGSVGElement>) => (
   >
     <path
       d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+const LockIcon = (props: React.SVGProps<SVGSVGElement>) => (
+  <svg
+    width="24"
+    height="24"
+    viewBox="0 0 24 24"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    {...props}
+  >
+    <rect
+      x="3"
+      y="11"
+      width="18"
+      height="11"
+      rx="2"
+      ry="2"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M7 11V7a5 5 0 0110 0v4"
       stroke="currentColor"
       strokeWidth="2"
       strokeLinecap="round"
@@ -201,7 +233,7 @@ export default function GameCredentialPage() {
   const productSlug = typeof id === "string" ? id : "";
 
   // 1. Fetch user's purchased games in library
-  const { data: libraryRes } = useUserLibrary();
+  const { data: libraryRes, isLoading: isLibraryLoading } = useUserLibrary();
   const libraryGame = React.useMemo(() => {
     if (!id || !libraryRes?.data) return null;
     const target = String(id).toLowerCase();
@@ -479,21 +511,31 @@ export default function GameCredentialPage() {
   }, [apiProduct, libraryGame, effectiveSteamData]);
 
   // Fetch real credentials from API (GET /api/v1/user/products/:slug/credentials)
-  const { data: credentialsRes, isLoading: isCredsLoading } = useGameCredentials(productSlug);
+  const {
+    data: credentialsRes,
+    isLoading: isCredsLoading,
+    isError: isCredsError,
+    error: credsError,
+  } = useGameCredentials(productSlug);
 
-  // Account Credentials: Real database credentials or graceful fallback
-  const cleanTitleCode = (gameTitle || productSlug || "game")
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, "")
-    .slice(0, 10);
+  // Strict ownership verification to protect against IDOR (BUG-002)
+  const isOwnershipVerified = Boolean(
+    libraryGame || (credentialsRes?.data && credentialsRes.data.username)
+  );
 
-  const fallbackUsername = `shared_${cleanTitleCode}_01`;
-  const fallbackPassword = `Gamezygo_${cleanTitleCode.slice(0, 4)}2026!`;
+  const credsStatus = (credsError as { response?: { status?: number } } | null)?.response?.status;
+  const isAccessDenied =
+    !isCredsLoading &&
+    !isLibraryLoading &&
+    (credsStatus === 403 || credsStatus === 401 || credsStatus === 404 || isCredsError || !isOwnershipVerified);
 
-  const accountUsername =
-    credentialsRes?.data?.username || fallbackUsername;
-  const accountPassword =
-    credentialsRes?.data?.password || fallbackPassword;
+  // Strictly only expose credentials if ownership is verified
+  const accountUsername = isOwnershipVerified
+    ? credentialsRes?.data?.username || ""
+    : "";
+  const accountPassword = isOwnershipVerified
+    ? credentialsRes?.data?.password || ""
+    : "";
 
   return (
     <>
@@ -508,7 +550,7 @@ export default function GameCredentialPage() {
       <StoreLayout 
         navbarVariant="private">
         <div className="w-full flex flex-col gap-10 lg:gap-11xl pb-16">
-          {(isProductLoading || isCredsLoading) && !apiProduct && !credentialsRes ? (
+          {(isProductLoading || isCredsLoading || isLibraryLoading) && !apiProduct && !credentialsRes && !libraryGame ? (
             <section className="w-full grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 items-start">
               <div className="flex flex-col gap-6">
                 <Skeleton className="h-5 w-48" />
@@ -541,7 +583,9 @@ export default function GameCredentialPage() {
             <Breadcrumbs
               items={[
                 { label: "Home", href: "/" },
-                { label: "Perpustakaan", href: "/library" },
+                router.query.from === "bundle"
+                  ? { label: "Bundle", href: "/bundle" }
+                  : { label: "Perpustakaan", href: "/library" },
                 { label: gameTitle },
               ]}
             />
@@ -729,174 +773,222 @@ export default function GameCredentialPage() {
               {/* ===================================================================
                   INFORMASI AKUN GAME CARD (Modular CredentialRevealer Component)
                   =================================================================== */}
-              <CredentialRevealer
-                gameTitle={gameTitle}
-                username={accountUsername}
-                password={accountPassword}
-                accessToken={credentialsRes?.data?.access_token}
-                isPreorder={isPreorder}
-                isLoading={isCredsLoading && !credentialsRes}
-                onCopySuccess={(field) => {
-                  setToastMessage(`${field} berhasil disalin ke clipboard!`);
-                  setTimeout(() => setToastMessage(null), 3000);
-                }}
-                className="mt-5"
-              />
+              {isAccessDenied ? (
+                <div className="mt-5 w-full rounded-2xl bg-deep-blue-900/90 border border-red-500/30 p-6 sm:p-8 flex flex-col items-center text-center gap-4 shadow-xl backdrop-blur-md">
+                  <div className="w-14 h-14 rounded-full bg-red-500/10 border border-red-500/30 flex items-center justify-center text-red-400 mb-1">
+                    <LockIcon className="w-7 h-7 text-[#DF3848]" />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <h3 className="text-h4 font-bold text-white">
+                      Akses Kredensial Ditolak
+                    </h3>
+                    <p className="text-body-sm text-gray-400 leading-relaxed">
+                      Anda belum memiliki lisensi game <span className="text-white font-semibold">{gameTitle}</span> di perpustakaan akun Anda. Beli game ini untuk membuka kredensial akun dan panduan bermain.
+                    </p>
+                  </div>
+                  <div className="flex flex-col sm:flex-row items-center gap-3 w-full mt-2">
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      className="w-full sm:flex-1 py-3"
+                      onClick={() => router.push(productSlug ? `/store/${productSlug}` : "/store")}
+                    >
+                      Beli di Store
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      className="w-full sm:flex-1 py-3"
+                      onClick={() => router.push("/library")}
+                    >
+                      Ke Perpustakaan
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <CredentialRevealer
+                  gameTitle={gameTitle}
+                  username={accountUsername}
+                  password={accountPassword}
+                  accessToken={credentialsRes?.data?.access_token}
+                  isPreorder={isPreorder}
+                  isLoading={(isCredsLoading || isLibraryLoading) && !credentialsRes}
+                  onCopySuccess={(field) => {
+                    setToastMessage(`${field} berhasil disalin ke clipboard!`);
+                    setTimeout(() => setToastMessage(null), 3000);
+                  }}
+                  className="mt-5"
+                />
+              )}
               </div>
           </section>
 
           {/* =========================================================================
               C. DETAIL SPESIFIKASI (MINIMUM & REKOMENDASI)
               ========================================================================= */}
-          <section className="w-full flex flex-col gap-6 pt-4">
-            <h2 className="text-h3 font-semibold text-gray-100">
-              Detail Spesifikasi
-            </h2>
+          {(() => {
+            const hasSpecValue = (val?: string | null) => {
+              const trimmed = (val ?? "").trim();
+              return Boolean(trimmed) && trimmed !== "-";
+            };
+            const minSpecItems = [
+              { label: "OS", value: minSpecs.os },
+              { label: "CPU", value: minSpecs.cpu },
+              { label: "RAM", value: minSpecs.ram },
+              { label: "GPU", value: minSpecs.gpu },
+              { label: "DirectX", value: minSpecs.directx },
+              { label: "Storage", value: minSpecs.storage },
+              { label: "Sound Card", value: minSpecs.soundCard },
+            ].filter((item) => hasSpecValue(item.value));
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {/* Card 1: MINIMUM */}
-              <div className="w-full rounded-xl bg-deep-blue-900 border border-white/10 p-6 flex flex-col gap-4">
-                <span className="text-body-md font-semibold text-gray-50  uppercase">
-                  MINIMUM
-                </span>
+            const recSpecItems = [
+              { label: "OS", value: recSpecs.os },
+              { label: "CPU", value: recSpecs.cpu },
+              { label: "RAM", value: recSpecs.ram },
+              { label: "GPU", value: recSpecs.gpu },
+              { label: "DirectX", value: recSpecs.directx },
+              { label: "Storage", value: recSpecs.storage },
+              { label: "Sound Card", value: recSpecs.soundCard },
+            ].filter((item) => hasSpecValue(item.value));
 
-                <div className="flex flex-col gap-6 text-body-sm ">
-                  <div className="flex flex-col gap-2 ">
-                    <span className="text-body-xs text-gray-400">OS</span>
-                    <span className="text-body-sm text-gray-100 font-semibold">{minSpecs.os}</span>
-                  </div>
-                  <div className="flex flex-col gap-2 ">
-                    <span className="text-body-xs text-gray-400">CPU</span>
-                    <span className="text-body-sm text-gray-100 font-semibold">{minSpecs.cpu}</span>
-                  </div>
-                  <div className="flex flex-col gap-2 ">
-                    <span className="text-body-xs text-gray-400">RAM</span>
-                    <span className="text-body-sm text-gray-100 font-semibold">{minSpecs.ram}</span>
-                  </div>
-                  <div className="flex flex-col gap-2 ">
-                    <span className="text-body-xs text-gray-400">GPU</span>
-                    <span className="text-body-sm text-gray-100 font-semibold">{minSpecs.gpu}</span>
-                  </div>
-                  <div className="flex flex-col gap-2 ">
-                    <span className="text-body-xs text-gray-400">DirectX</span>
-                    <span className="text-body-sm text-gray-100 font-semibold">{minSpecs.directx}</span>
-                  </div>
-                  <div className="flex flex-col gap-2 ">
-                    <span className="text-body-xs text-gray-400">Storage</span>
-                    <span className="text-body-sm text-gray-100 font-semibold">{minSpecs.storage}</span>
-                  </div>
-                  <div className="flex flex-col gap-2 ">
-                    <span className="text-body-xs text-gray-400">Sound Card</span>
-                    <span className="text-body-sm text-gray-100 font-semibold">
-                      {minSpecs.soundCard || "-"}
-                    </span>
-                  </div>
+            if (minSpecItems.length === 0 && recSpecItems.length === 0) {
+              return null;
+            }
+
+            return (
+              <section className="w-full flex flex-col gap-6 pt-4">
+                <h2 className="text-h3 font-semibold text-gray-100">
+                  Detail Spesifikasi
+                </h2>
+
+                <div
+                  className={`grid gap-6 ${
+                    minSpecItems.length > 0 && recSpecItems.length > 0
+                      ? "grid-cols-1 md:grid-cols-2"
+                      : "grid-cols-1"
+                  }`}
+                >
+                  {/* Card 1: MINIMUM */}
+                  {minSpecItems.length > 0 && (
+                    <div className="w-full rounded-xl bg-deep-blue-900 border border-white/10 p-6 flex flex-col gap-4">
+                      <span className="text-body-md font-semibold text-gray-50 uppercase">
+                        MINIMUM
+                      </span>
+
+                      <div className="flex flex-col gap-6 text-body-sm">
+                        {minSpecItems.map((spec) => (
+                          <div key={spec.label} className="flex flex-col gap-2">
+                            <span className="text-body-xs text-gray-400">{spec.label}</span>
+                            <span className="text-body-sm text-gray-100 font-semibold">
+                              {spec.value}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Card 2: REKOMENDASI */}
+                  {recSpecItems.length > 0 && (
+                    <div className="w-full rounded-xl bg-deep-blue-900 border border-white/10 p-6 flex flex-col gap-4">
+                      <span className="text-body-md font-semibold text-gray-50 uppercase">
+                        REKOMENDASI
+                      </span>
+
+                      <div className="flex flex-col gap-6 text-body-sm">
+                        {recSpecItems.map((spec) => (
+                          <div key={spec.label} className="flex flex-col gap-2">
+                            <span className="text-body-xs text-gray-400">{spec.label}</span>
+                            <span className="text-body-sm text-gray-100 font-semibold">
+                              {spec.value}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
-              </div>
-
-              {/* Card 2: REKOMENDASI */}
-              <div className="w-full rounded-xl bg-deep-blue-900 border border-white/10 p-6 flex flex-col gap-4">
-                <span className="text-body-md font-semibold text-gray-50  uppercase">
-                  REKOMENDASI
-                </span>
-
-                <div className="flex flex-col gap-6 text-body-sm">
-                  <div className="flex flex-col gap-2 ">
-                    <span className="text-body-xs text-gray-400">OS</span>
-                    <span className="text-body-sm text-gray-100 font-semibold">{recSpecs.os}</span>
-                  </div>
-                  <div className="flex flex-col gap-2 ">
-                    <span className="text-body-xs text-gray-400">CPU</span>
-                    <span className="text-body-sm text-gray-100 font-semibold">{recSpecs.cpu}</span>
-                  </div>
-                  <div className="flex flex-col gap-2 ">
-                    <span className="text-body-xs text-gray-400">RAM</span>
-                    <span className="text-body-sm text-gray-100 font-semibold">{recSpecs.ram}</span>
-                  </div>
-                  <div className="flex flex-col gap-2 ">
-                    <span className="text-body-xs text-gray-400">GPU</span>
-                    <span className="text-body-sm text-gray-100 font-semibold">{recSpecs.gpu}</span>
-                  </div>
-                  <div className="flex flex-col gap-2 ">
-                    <span className="text-body-xs text-gray-400">DirectX</span>
-                    <span className="text-body-sm text-gray-100 font-semibold">{recSpecs.directx}</span>
-                  </div>
-                  <div className="flex flex-col gap-2 ">
-                    <span className="text-body-xs text-gray-400">Storage</span>
-                    <span className="text-body-sm text-gray-100 font-semibold">{recSpecs.storage}</span>
-                  </div>
-                  <div className="flex flex-col gap-2 ">
-                    <span className="text-body-xs text-gray-400">Sound Card</span>
-                    <span className="text-body-sm text-gray-100 font-semibold">
-                      {recSpecs.soundCard || "-"}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </section>
+              </section>
+            );
+          })()}
 
           {/* =========================================================================
-              D. PANDUAN MENGUNDUH (4 STEP GUIDE)
+              D. PANDUAN MENGUNDUH (DYNAMIC INSTRUCTION TEMPLATE OR DEFAULT 4 STEPS)
               ========================================================================= */}
           <section className="w-full flex flex-col gap-6 pt-4">
             <h2 className="text-h3 font-semibold text-gray-100">
-              Panduan Mengunduh
+              {apiProduct?.product_instruction?.title || "Panduan Mengunduh"}
             </h2>
 
             <div className="w-full rounded-xl bg-deep-blue-900 border border-white/10 p-6 sm:p-8 flex flex-col gap-6">
             <div className="grid gap-6 pl-6 border-l-gradient-primary">
-              {/* Step 1 */}
-              <div className="grid gap-2 pl-2 border-b-gradient-secondary pb-6">
-                <span className="text-body-xs text-gray-400 uppercase">
-                  LANGKAH 1
-                </span>
-                <h3 className="text-body-md font-semibold text-gray-100">
-                  Buka launcher Steam atau unduh di Gamezygo
-                </h3>
-                <p className="text-body-sm text-gray-400">
-                  Buka katalog pembelian Anda di Gamezygo lalu klik &apos;Unduh Game&apos; atau buka launcher Steam resmi di PC Anda.
-                </p>
-              </div>
+              {(() => {
+                const instructionContent = apiProduct?.product_instruction?.content?.trim();
 
-              {/* Step 2 */}
-              <div className="grid gap-2 pl-2 border-b-gradient-secondary pb-6">
-               <span className="text-body-xs text-gray-400 uppercase">
-                  LANGKAH 2
-                </span>
-                <h3 className="text-body-md font-semibold text-gray-100">
-                  Masukkan Akun yang telah diberikan
-                </h3>
-                <p className="text-body-sm text-gray-400">
-                  Salin dan tempel Username serta Password akun game yang tertera pada kotak &apos;Informasi Akun Game&apos; di atas.
-                </p>
-              </div>
+                if (instructionContent) {
+                  return (
+                    <InstructionContentRenderer content={instructionContent} />
+                  );
+                }
 
-              {/* Step 3 */}
-              <div className="grid gap-2 pl-2 border-b-gradient-secondary pb-6">
-               <span className="text-body-xs text-gray-400 uppercase">
-                  LANGKAH 3
-                </span>
-                <h3 className="text-body-md font-semibold text-gray-100">
-                  Masuk ke library dan install game
-                </h3>
-                <p className="text-body-sm text-gray-400">
-                  Setelah berhasil login ke Steam, buka tab Library, temukan game ini dan klik &apos;Install&apos; lalu tunggu hingga proses unduhan selesai.
-                </p>
-              </div>
+                return (
+                  <>
+                    {/* Step 1 */}
+                    <div className="grid gap-2 pl-2 border-b-gradient-secondary pb-6">
+                      <span className="text-body-xs text-gray-400 uppercase">
+                        LANGKAH 1
+                      </span>
+                      <h3 className="text-body-md font-semibold text-gray-100">
+                        Buka launcher Steam atau unduh di Gamezygo
+                      </h3>
+                      <p className="text-body-sm text-gray-400">
+                        Buka katalog pembelian Anda di Gamezygo lalu klik &apos;Unduh Game&apos; atau buka launcher Steam resmi di PC Anda.
+                      </p>
+                    </div>
 
-              {/* Step 4 */}
-              <div className="grid gap-2 pl-2 border-b-gradient-secondary pb-6">
-               <span className="text-body-xs text-gray-400 uppercase">
-                  LANGKAH 4
-                </span>
-                <h3 className="text-body-md font-semibold text-gray-100">
-                  Login Steam &gt; Aktifkan Steam Mode Offline &gt; Mainkan Game Offline
-                </h3>
-                <p className="text-body-sm text-gray-400">
-                  Penting: Sebelum bermain, ubah status Steam ke &apos;Go Offline&apos; melalui menu Steam &gt; Go Offline agar akun tidak bentrok dengan pengguna lain.
-                </p>
-              </div>
+                    {/* Step 2 */}
+                    <div className="grid gap-2 pl-2 border-b-gradient-secondary pb-6">
+                     <span className="text-body-xs text-gray-400 uppercase">
+                        LANGKAH 2
+                      </span>
+                      <h3 className="text-body-md font-semibold text-gray-100">
+                        Masukkan Akun yang telah diberikan
+                      </h3>
+                      <p className="text-body-sm text-gray-400">
+                        Salin dan tempel Username serta Password akun game yang tertera pada kotak &apos;Informasi Akun Game&apos; di atas.
+                      </p>
+                    </div>
+
+                    {/* Step 3 */}
+                    <div className="grid gap-2 pl-2 border-b-gradient-secondary pb-6">
+                     <span className="text-body-xs text-gray-400 uppercase">
+                        LANGKAH 3
+                      </span>
+                      <h3 className="text-body-md font-semibold text-gray-100">
+                        Masuk ke library dan install game
+                      </h3>
+                      <p className="text-body-sm text-gray-400">
+                        Setelah berhasil login ke Steam, buka tab Library, temukan game ini dan klik &apos;Install&apos; lalu tunggu hingga proses unduhan selesai.
+                      </p>
+                    </div>
+
+                    {/* Step 4 */}
+                    <div className="grid gap-2 pl-2 border-b-gradient-secondary pb-6">
+                     <span className="text-body-xs text-gray-400 uppercase">
+                        LANGKAH 4
+                      </span>
+                      <h3 className="text-body-md font-semibold text-gray-100">
+                        Login Steam &gt; Aktifkan Steam Mode Offline &gt; Mainkan Game Offline
+                      </h3>
+                      <p className="text-body-sm text-gray-400">
+                        Penting: Sebelum bermain, ubah status Steam ke &apos;Go Offline&apos; melalui menu Steam &gt; Go Offline agar akun tidak bentrok dengan pengguna lain.
+                      </p>
+                    </div>
+                  </>
+                );
+              })()}
             </div>
             </div>
           </section>

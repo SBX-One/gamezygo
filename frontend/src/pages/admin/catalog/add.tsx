@@ -17,6 +17,7 @@ import {
 } from "@/features/admin/types/admin-add-product.types";
 import { useCreateProduct, useAdminCatalogFilters } from "@/hooks/use-admin-catalog";
 import { useAdminSections } from "@/hooks/use-admin-sections";
+import { useAdminCategories } from "@/hooks/use-admin-categories";
 import { toast } from "@/stores/use-toast-store";
 
 const ChevronRightIcon = (props: React.SVGProps<SVGSVGElement>) => (
@@ -62,6 +63,7 @@ export default function AdminAddProductPage() {
   const createProductMutation = useCreateProduct();
   const { data: filterMeta } = useAdminCatalogFilters();
   const { data: serverSections } = useAdminSections();
+  const { data: adminCategoriesData } = useAdminCategories();
 
   const formData: AdminAddProductFormData = React.useMemo(() => {
     if (draftFormData) return draftFormData;
@@ -85,19 +87,41 @@ export default function AdminAddProductPage() {
     if (errorMessage) setErrorMessage(null);
   };
 
-  const buildPayload = (status: "listing" | "pre-order" | "archive") => {
+  const buildPayload = (status: "listing" | "pre-order" | "archive" | "draft") => {
     const cleanPrice = parseInt(formData.finalPrice.replace(/\D/g, ""), 10) || 0;
     const cleanInitialPrice = parseInt(formData.initialPrice.replace(/\D/g, ""), 10) || cleanPrice;
 
-    // Resolve category IDs from genre names
-    const categoryIds = (formData.genres || [])
-      .map((g) => {
-        const match = filterMeta?.categories?.find(
-          (c: { name?: string; id?: number }) => c.name?.toLowerCase() === g.toLowerCase()
-        );
-        return match ? match.id : null;
-      })
-      .filter((id): id is number => id !== null);
+    // Resolve category IDs from genre names and dynamic sub-categories
+    const dynamicSubCatMap = new Map<string, number>();
+    (adminCategoriesData?.productCategories ?? []).forEach((group) => {
+      const groupNumId = Number(group.id);
+      if (!Number.isNaN(groupNumId) && groupNumId > 0) {
+        dynamicSubCatMap.set(group.title.trim().toLowerCase(), groupNumId);
+      }
+      (group.subCategories ?? []).forEach((sub) => {
+        const subNumId = Number(sub.id);
+        if (!Number.isNaN(subNumId) && subNumId > 0) {
+          dynamicSubCatMap.set(sub.name.trim().toLowerCase(), subNumId);
+        }
+      });
+    });
+
+    const categoryIds = Array.from(
+      new Set(
+        (formData.genres || [])
+          .map((g) => {
+            const lower = g.trim().toLowerCase();
+            const match = filterMeta?.categories?.find(
+              (c: { name?: string; id?: number }) =>
+                c.name?.trim().toLowerCase() === lower
+            );
+            if (match?.id) return Number(match.id);
+            const dynamicId = dynamicSubCatMap.get(lower);
+            return dynamicId ?? null;
+          })
+          .filter((id): id is number => id !== null)
+      )
+    );
 
     // Resolve launcher ID
     const launcherList = (filterMeta as { launcher?: Array<{ name?: string; id?: number }> } | null)?.launcher;
@@ -117,6 +141,8 @@ export default function AdminAddProductPage() {
     const isDbId = rawTemplateId && /^\d+$/.test(String(rawTemplateId));
     const instructionId = isDbId ? Number(rawTemplateId) : undefined;
 
+    const isPreOrderProduct = formData.isPreOrder || status === "pre-order";
+
     if (formData.imageFile) {
       const payload = new FormData();
       payload.append("name", formData.name.trim());
@@ -125,11 +151,13 @@ export default function AdminAddProductPage() {
       payload.append("is_preorder", String(formData.isPreOrder));
       payload.append("status", status);
       payload.append("steam_url", formData.storeUrl || "");
-      if (formData.accountUsername) {
-        payload.append("game_account[username]", formData.accountUsername);
-      }
-      if (formData.accountPassword) {
-        payload.append("game_account[password]", formData.accountPassword);
+      if (!isPreOrderProduct) {
+        if (formData.accountUsername) {
+          payload.append("game_account[username]", formData.accountUsername);
+        }
+        if (formData.accountPassword) {
+          payload.append("game_account[password]", formData.accountPassword);
+        }
       }
       payload.append("thumbnail", formData.imageFile);
       formData.genres.forEach((genre) => {
@@ -171,10 +199,14 @@ export default function AdminAddProductPage() {
       launcher_ids: launcherId ? [launcherId] : undefined,
       promotion_section_id: promoSectionId,
       instruction_template_id: instructionId,
-      game_account: {
-        username: formData.accountUsername,
-        password: formData.accountPassword,
-      },
+      ...(isPreOrderProduct
+        ? {}
+        : {
+            game_account: {
+              username: formData.accountUsername,
+              password: formData.accountPassword,
+            },
+          }),
       specifications: {
         minimum: formData.minimumSpecs.map((s) => ({ type: s.label, value: s.value })),
         recommended: formData.recommendationSpecs.map((s) => ({ type: s.label, value: s.value })),
@@ -187,6 +219,13 @@ export default function AdminAddProductPage() {
       setErrorMessage("Nama produk wajib diisi.");
       toast.warning("Nama produk wajib diisi.", "Validasi");
       return;
+    }
+    if (!formData.isPreOrder) {
+      if (!formData.accountUsername.trim() || !formData.accountPassword.trim()) {
+        setErrorMessage("Informasi Akun Game (Username dan Password) wajib diisi.");
+        toast.warning("Username dan Password akun game wajib diisi.", "Validasi");
+        return;
+      }
     }
     setIsSaving(true);
     setErrorMessage(null);
@@ -215,9 +254,9 @@ export default function AdminAddProductPage() {
     setIsSaving(true);
     setErrorMessage(null);
     try {
-      await createProductMutation.mutateAsync(buildPayload("archive"));
-      toast.success("Game berhasil disimpan sebagai arsip/draft.");
-      router.push("/admin/catalog/archived");
+      await createProductMutation.mutateAsync(buildPayload("draft"));
+      toast.success("Game berhasil disimpan sebagai draft.");
+      router.push("/admin/catalog");
     } catch (err: unknown) {
       console.error(err);
       setIsSaving(false);
@@ -338,11 +377,13 @@ export default function AdminAddProductPage() {
             onChange={handleFormChange}
           />
 
-          {/* Section 3: Shared Account Credentials */}
-          <AdminAddProductAccountInfo
-            formData={formData}
-            onChange={handleFormChange}
-          />
+          {/* Section 3: Shared Account Credentials (Hidden for Pre-Order products, FR-25 / BUG-016) */}
+          {!formData.isPreOrder && (
+            <AdminAddProductAccountInfo
+              formData={formData}
+              onChange={handleFormChange}
+            />
+          )}
 
           {/* Section 4: Minimum & Recommendation Hardware Specs */}
           <AdminAddProductSpecs

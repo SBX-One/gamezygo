@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  poweredByHeader: false,
   images: {
     remotePatterns: [
       {
@@ -63,6 +64,41 @@ const nextConfig: NextConfig = {
         hostname: "**.sbxonestudio.com",
       },
     ],
+  },
+  async headers() {
+    const baseSecurityHeaders = [
+      { key: "X-Frame-Options", value: "DENY" },
+      { key: "X-Content-Type-Options", value: "nosniff" },
+      { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+      { key: "X-DNS-Prefetch-Control", value: "on" },
+      {
+        key: "Permissions-Policy",
+        value: "camera=(), microphone=(), geolocation=()",
+      },
+      {
+        key: "Strict-Transport-Security",
+        value: "max-age=31536000; includeSubDomains",
+      },
+    ];
+
+    const noStoreHeaders = [
+      {
+        key: "Cache-Control",
+        value: "no-store, no-cache, must-revalidate, private",
+      },
+      { key: "Pragma", value: "no-cache" },
+    ];
+
+    return [
+      {
+        source: "/(.*)",
+        headers: baseSecurityHeaders,
+      },
+      {
+        source: "/(admin|profile|library|credentials|checkout|history|login)(.*)",
+        headers: noStoreHeaders,
+      },
+    ];
   },
   async rewrites() {
     const backendUrl =

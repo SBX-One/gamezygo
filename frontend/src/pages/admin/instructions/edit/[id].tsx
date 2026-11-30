@@ -26,6 +26,7 @@ import {
   useUpdateAdminInstruction,
   useDeleteAdminInstruction,
 } from "@/hooks/use-admin-instructions";
+import { adminInstructionService } from "@/services/admin-instruction.service";
 import { toast } from "@/stores/use-toast-store";
 
 const ChevronRightIcon = (props: React.SVGProps<SVGSVGElement>) => (
@@ -284,6 +285,7 @@ export default function AdminEditInstructionPage() {
         data: {
           title: title.trim(),
           content: htmlContent,
+          status: isPublish ? "published" : "draft",
         },
       });
 
@@ -300,6 +302,18 @@ export default function AdminEditInstructionPage() {
       }
     } catch {
       toast.error("Gagal menyimpan perubahan instruksi.");
+    }
+  };
+
+  // Upload instruction image to S3 via POST /api/v1/admin/instructions/images (BUG-022)
+  const handleUploadInstructionImage = async (file: File): Promise<string | null> => {
+    try {
+      const url = await adminInstructionService.uploadImage(file);
+      toast.success("Gambar instruksi berhasil diunggah!");
+      return url;
+    } catch {
+      toast.warning("Gagal mengunggah gambar ke server, menggunakan pratinjau lokal.");
+      return null;
     }
   };
 
@@ -445,6 +459,7 @@ export default function AdminEditInstructionPage() {
                   onBlocksChange={handleBlocksChange}
                   activeBlockId={activeBlockId}
                   onActiveBlockChange={setActiveBlockId}
+                  onUploadImage={handleUploadInstructionImage}
                   zoom={zoom}
                   hideTitle={true}
                 />

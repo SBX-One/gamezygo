@@ -13,9 +13,10 @@ import {
 } from "@/components/ui";
 import { useUserProfile, useUpdateProfile } from "@/hooks/use-profile";
 import { useUserLeaderboardRank } from "@/hooks/use-leaderboard";
-import { useUserOrders } from "@/hooks/use-orders";
+import { useUserOrders, useUserVouchers } from "@/hooks/use-orders";
 import { useOwnedGames } from "@/hooks/use-library";
 import { formatRupiah } from "@/utils/formatters";
+import { resolveImageUrl } from "@/utils/image-url";
 import { useAuthStore } from "@/stores/use-auth-store";
 import { MOCK_USER } from "@/lib/mock/data";
 
@@ -288,12 +289,37 @@ export default function ProfilePage() {
   const phoneInputRef = React.useRef<HTMLInputElement>(null);
   const [isRecentTransOpen, setIsRecentTransOpen] = React.useState(true);
 
+  const [profileAvatarError, setProfileAvatarError] = React.useState(false);
+  const [modalAvatarError, setModalAvatarError] = React.useState(false);
+
+  const resolvedProfileAvatar = React.useMemo(
+    () => (user.avatarUrl ? resolveImageUrl(user.avatarUrl, "") : ""),
+    [user.avatarUrl]
+  );
+
+  React.useEffect(() => {
+    setProfileAvatarError(false);
+  }, [resolvedProfileAvatar]);
+
   React.useEffect(() => {
     if (profileApiRes?.data) {
+      const apiAvatar = profileApiRes.data.avatar_url || "";
+      const hasGoogleAvatarInStore =
+        typeof user.avatarUrl === "string" &&
+        user.avatarUrl.includes("googleusercontent.com");
+      const isPlaceholderOrBrokenApiAvatar =
+        !apiAvatar ||
+        apiAvatar.includes("ui-avatars.com") ||
+        apiAvatar.includes("/storage/");
+      const nextAvatarUrl =
+        hasGoogleAvatarInStore && isPlaceholderOrBrokenApiAvatar
+          ? user.avatarUrl
+          : apiAvatar || user.avatarUrl;
+
       const updated = {
         name: profileApiRes.data.name || user.name,
         email: profileApiRes.data.email || user.email,
-        avatarUrl: profileApiRes.data.avatar_url || user.avatarUrl,
+        avatarUrl: nextAvatarUrl,
         joinedDate: profileApiRes.data.joined_date || user.joinedDate,
         phone: profileApiRes.data.phone || null,
       };
@@ -303,7 +329,7 @@ export default function ProfilePage() {
           ...updated,
         }));
         setEditName(profileApiRes.data.name || "");
-        setEditAvatarUrl(profileApiRes.data.avatar_url || "");
+        setEditAvatarUrl(nextAvatarUrl || "");
         setPhoneNumber(profileApiRes.data.phone ?? authUser?.phone ?? "");
       }, 0);
       updateUser(updated);
@@ -320,16 +346,60 @@ export default function ProfilePage() {
     }
   }, [authUser?.phone]);
 
-  // User points and rankings from authenticated API
-  const userPoints = userRankRes?.data?.point ?? profileApiRes?.data?.total_points ?? 0;
+  // User points and rankings from authenticated API (prioritize real DB profile points)
+  const profilePointsRaw =
+    profileApiRes?.data?.total_points ??
+    (profileApiRes?.data as { points?: number } | undefined)?.points;
+  const rankPointsRaw = userRankRes?.data?.point;
+  const userPoints = Number(
+    profilePointsRaw !== undefined && profilePointsRaw !== null
+      ? profilePointsRaw
+      : rankPointsRaw ?? 0
+  );
   const userRankings = profileApiRes?.data?.rankings || userRankRes?.data?.rankings;
   const weeklyRank = userRankings?.weekly;
   const monthlyRank = userRankings?.monthly ?? (userRankRes?.data?.rank ? userRankRes.data.rank : undefined);
   const allTimeRank = userRankings?.all_time;
 
-  // State Reward Voucher: hasReward is true if router.query.reward === "true" or userPoints >= 100
-  const hasReward = Boolean(router.query.reward === "true" || userPoints >= 100);
-  const [rewardVoucherCode] = React.useState("H3718H-67");
+  // Fetch available vouchers for authenticated user (GET /api/v1/user/vouchers)
+  const { data: userVouchersRes } = useUserVouchers({
+    enabled: isAuthenticated,
+  });
+
+  // Resolve real auto-generated reward voucher from backend API (never fake hardcoded code)
+  const profileRaw = profileApiRes?.data as
+    | (Record<string, unknown> & {
+        reward_voucher?: { code?: string } | null;
+        auto_voucher?: { code?: string } | null;
+        voucher_code?: string | null;
+        vouchers?: Array<{ code?: string }>;
+      })
+    | undefined;
+  const availableUserVouchers = Array.isArray(userVouchersRes?.data)
+    ? userVouchersRes.data
+    : [];
+  const loyaltyVoucher =
+    availableUserVouchers.find(
+      (v) =>
+        v.code?.toUpperCase().startsWith("LOYALTY") ||
+        v.name?.toLowerCase().includes("loyalty")
+    ) || availableUserVouchers[0];
+
+  const rewardVoucherCode =
+    loyaltyVoucher?.code ||
+    profileRaw?.reward_voucher?.code ||
+    profileRaw?.auto_voucher?.code ||
+    profileRaw?.voucher_code ||
+    profileRaw?.vouchers?.[0]?.code ||
+    null;
+
+  // State Reward Voucher: threshold reached when userPoints >= 100 or real voucher exists
+  const hasReward = Boolean(
+    rewardVoucherCode || router.query.reward === "true" || userPoints >= 100
+  );
+
+  // Strict phone format regex matching backend UpdateProfileRequest.php (BUG-026)
+  const PHONE_REGEX = /^\+?[0-9]{8,16}$/;
 
   // Handler simpan nomor telepon
   const handleSavePhone = async () => {
@@ -337,15 +407,38 @@ export default function ProfilePage() {
       handleToast("Silakan login terlebih dahulu untuk menyimpan nomor telepon", "error");
       return;
     }
-    const cleanPhone = phoneNumber.trim();
+    const normalizedPhone = phoneNumber.trim().replace(/[\s-]/g, "");
+    if (normalizedPhone && !PHONE_REGEX.test(normalizedPhone)) {
+      handleToast(
+        "Format nomor telepon tidak valid. Gunakan 8-16 digit angka (contoh: 081234567890 atau +6281234567890).",
+        "error"
+      );
+      return;
+    }
+
     setIsPhoneSaving(true);
     try {
-      await updateProfileMutation.mutateAsync({ phone: cleanPhone });
-      updateUser({ phone: cleanPhone });
-      setUser((prev) => ({ ...prev, phone: cleanPhone }));
+      await updateProfileMutation.mutateAsync({ phone: normalizedPhone || null });
+      setPhoneNumber(normalizedPhone);
+      updateUser({ phone: normalizedPhone || null });
+      setUser((prev) => ({ ...prev, phone: normalizedPhone || null }));
       handleToast("Nomor telepon berhasil disimpan!");
-    } catch {
-      handleToast("Gagal menyimpan nomor telepon. Silakan coba lagi.", "error");
+    } catch (err: unknown) {
+      const apiErr = err as {
+        response?: {
+          data?: {
+            message?: string;
+            errors?: { phone?: string[] };
+          };
+        };
+      };
+      const serverMsg =
+        apiErr?.response?.data?.errors?.phone?.[0] ||
+        apiErr?.response?.data?.message;
+      handleToast(
+        serverMsg || "Gagal menyimpan nomor telepon. Silakan coba lagi.",
+        "error"
+      );
     } finally {
       setIsPhoneSaving(false);
     }
@@ -385,13 +478,29 @@ export default function ProfilePage() {
       return;
     }
     const trimmedAvatar = editAvatarUrl?.trim() || "";
-    const cleanPhone = phoneNumber?.trim() || undefined;
+    if (
+      !selectedAvatarFile &&
+      trimmedAvatar &&
+      !/^(https?:\/\/|\/)/i.test(trimmedAvatar)
+    ) {
+      handleToast(
+        "URL foto profil tidak valid. Gunakan URL yang diawali http:// atau https://.",
+        "error"
+      );
+      return;
+    }
+
+    const normalizedPhone = phoneNumber?.trim().replace(/[\s-]/g, "") || "";
+    const validPhone =
+      normalizedPhone && PHONE_REGEX.test(normalizedPhone)
+        ? normalizedPhone
+        : undefined;
 
     try {
       if (selectedAvatarFile) {
         const formData = new FormData();
         formData.append("name", trimmedName);
-        if (cleanPhone) formData.append("phone", cleanPhone);
+        if (validPhone) formData.append("phone", validPhone);
         formData.append("avatar", selectedAvatarFile);
 
         const res = await updateProfileMutation.mutateAsync(formData);
@@ -407,25 +516,43 @@ export default function ProfilePage() {
           avatarUrl: newAvatarUrl,
         });
       } else {
-        await updateProfileMutation.mutateAsync({
+        const payload: Partial<{ name: string; avatar_url: string; phone: string }> = {
           name: trimmedName,
-          avatar_url: trimmedAvatar || undefined,
-          phone: cleanPhone,
-        });
+        };
+        if (trimmedAvatar) payload.avatar_url = trimmedAvatar;
+        if (validPhone) payload.phone = validPhone;
+
+        const res = await updateProfileMutation.mutateAsync(payload);
+        const newAvatarUrl =
+          res?.data?.avatar_url || trimmedAvatar || user.avatarUrl;
         setUser((prev) => ({
           ...prev,
           name: trimmedName,
-          avatarUrl: trimmedAvatar || prev.avatarUrl,
+          avatarUrl: newAvatarUrl,
         }));
         updateUser({
           name: trimmedName,
-          avatarUrl: trimmedAvatar || user.avatarUrl,
+          avatarUrl: newAvatarUrl,
         });
       }
       setIsEditModalOpen(false);
       handleToast("Profil berhasil diperbarui!");
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Gagal memperbarui profil";
+      const apiErr = err as {
+        response?: {
+          data?: {
+            message?: string;
+            errors?: Record<string, string[]>;
+          };
+        };
+      };
+      const firstFieldErr = apiErr?.response?.data?.errors
+        ? Object.values(apiErr.response.data.errors).flat()[0]
+        : undefined;
+      const msg =
+        firstFieldErr ||
+        apiErr?.response?.data?.message ||
+        (err instanceof Error ? err.message : "Gagal memperbarui profil");
       handleToast(msg, "error");
     }
   };
@@ -501,15 +628,20 @@ export default function ProfilePage() {
           <div className="relative -mt-14 sm:-mt-16 w-full rounded-lg bg-deep-blue-900 border border-white/5 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-6">
             {/* Left Side: Avatar + Details */}
             <div className="flex items-start sm:items-center gap-4 sm:gap-5 min-w-0">
-              <div className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-lg overflow-hidden border-2 border-gradient-secondary shrink-0 bg-deep-blue-800">
-                <Image
-                  src={user.avatarUrl || `https://ui-avatars.com/api/?name=${encodeURIComponent(user.name || "User")}`}
-                  alt={user.name || "User"}
-                  fill
-                  sizes="(max-width: 640px) 64px, 80px"
-                  unoptimized
-                  className="object-cover"
-                />
+              <div className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-lg overflow-hidden border-2 border-gradient-secondary shrink-0 bg-deep-blue-800 flex items-center justify-center">
+                {resolvedProfileAvatar && !profileAvatarError ? (
+                  <img
+                    src={resolvedProfileAvatar}
+                    alt={user.name || "User"}
+                    referrerPolicy="no-referrer"
+                    onError={() => setProfileAvatarError(true)}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <div className="w-full h-full bg-linear-to-tr from-rose-900 via-indigo-900 to-deep-blue-700 flex items-center justify-center text-h5 font-bold text-gray-50">
+                    {user.name ? user.name.charAt(0).toUpperCase() : "U"}
+                  </div>
+                )}
               </div>
               <div className="flex flex-col gap-2 min-w-0">
                 <h2 className="text-body-lg sm:text-h6 font-semibold text-white truncate">
@@ -651,8 +783,8 @@ export default function ProfilePage() {
                       </Button>
                     </div>
                   </div>
-                ) : (
-                  /* Variant: Sudah bisa mendapatkan reward (Sesuai Gambar 2) */
+                ) : rewardVoucherCode ? (
+                  /* Variant: Voucher otomatis tersedia dari backend */
                   <div className="flex items-center gap-3 w-full">
                     <span className="text-white text-h4 sm:text-2xl font-bold tracking-tight">
                       {rewardVoucherCode}
@@ -663,8 +795,8 @@ export default function ProfilePage() {
                       size="sm"
                       onClick={() => handleCopy(rewardVoucherCode)}
                       className="w-10 h-10 min-w-10 min-h-10 p-0! rounded-lg flex items-center justify-center shrink-0 cursor-pointer text-gray-300 hover:text-white"
-                      title="Salin ID Games"
-                      aria-label="Salin ID Games"
+                      title="Salin Kode Voucher"
+                      aria-label="Salin Kode Voucher"
                     >
                       <Image
                         src="/assets/svg/fluent_copy-24-regular.svg"
@@ -674,6 +806,16 @@ export default function ProfilePage() {
                         className="w-4.5 h-4.5 filter-[brightness(0)_invert(0.8)]"
                       />
                     </Button>
+                  </div>
+                ) : (
+                  /* Variant: Threshold 100 poin tercapai, menunggu sinkronisasi voucher dari backend */
+                  <div className="flex flex-col gap-1 w-full">
+                    <span className="text-amber-400 text-body-md font-semibold">
+                      Target 100 Poin Tercapai
+                    </span>
+                    <span className="text-body-xs text-gray-400">
+                      Menunggu voucher diskon otomatis dari server.
+                    </span>
                   </div>
                 )
               }
@@ -1012,15 +1154,23 @@ export default function ProfilePage() {
               <form onSubmit={handleProfileSave} className="flex flex-col gap-4">
                 {/* Avatar Preview & Upload Controls */}
                 <div className="flex flex-col sm:flex-row items-center gap-4 p-4 rounded-lg bg-deep-blue-900/60 border border-white/5">
-                  <div className="relative w-16 h-16 rounded-full overflow-hidden border border-white/10 shrink-0 bg-slate-800">
-                    <Image
-                      src={avatarPreviewUrl || editAvatarUrl || user.avatarUrl || `https://ui-avatars.com/api/?name=${encodeURIComponent(user.name || "User")}`}
-                      alt="Avatar Preview"
-                      fill
-                      sizes="64px"
-                      unoptimized
-                      className="object-cover"
-                    />
+                  <div className="relative w-16 h-16 rounded-full overflow-hidden border border-white/10 shrink-0 bg-slate-800 flex items-center justify-center">
+                    {!modalAvatarError && (avatarPreviewUrl || editAvatarUrl || resolvedProfileAvatar) ? (
+                      <img
+                        src={
+                          avatarPreviewUrl ||
+                          resolveImageUrl(editAvatarUrl || user.avatarUrl, "")
+                        }
+                        alt="Avatar Preview"
+                        referrerPolicy="no-referrer"
+                        onError={() => setModalAvatarError(true)}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full bg-linear-to-tr from-rose-900 via-indigo-900 to-deep-blue-700 flex items-center justify-center text-body-lg font-bold text-gray-50">
+                        {user.name ? user.name.charAt(0).toUpperCase() : "U"}
+                      </div>
+                    )}
                   </div>
                   <div className="flex flex-col items-center sm:items-start gap-1.5 flex-1 w-full">
                     <span className="text-body-xs font-medium text-white">

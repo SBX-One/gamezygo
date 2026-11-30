@@ -18,7 +18,11 @@ import type {
   ArticleEditorBlock,
 } from "@/features/admin/types/admin-article.types";
 import { serializeArticleBlocksToHtml } from "@/features/admin/utils/article-content.utils";
-import { useCreateAdminInstruction } from "@/hooks/use-admin-instructions";
+import {
+  useCreateAdminInstruction,
+  useUpdateAdminInstruction,
+} from "@/hooks/use-admin-instructions";
+import { adminInstructionService } from "@/services/admin-instruction.service";
 
 const ChevronRightIcon = (props: React.SVGProps<SVGSVGElement>) => (
   <svg
@@ -247,8 +251,9 @@ export default function AdminAddNewInstructionPage() {
     router.push("/admin/instructions");
   };
 
-  // Helper to persist instruction in localStorage
   const createMutation = useCreateAdminInstruction();
+  const updateMutation = useUpdateAdminInstruction();
+  const [savedDraftId, setSavedDraftId] = React.useState<string | null>(null);
 
   const returnUrl = (router.query.returnUrl as string) || (router.query.from as string) || "/admin/instructions";
 
@@ -259,19 +264,40 @@ export default function AdminAddNewInstructionPage() {
     return `${returnUrl}${separator}newTemplateId=${encodeURIComponent(createdId)}`;
   };
 
-  const submitInstruction = async (successMessage: string, alwaysRedirect: boolean) => {
+  const submitInstruction = async (
+    successMessage: string,
+    alwaysRedirect: boolean,
+    status: "draft" | "published"
+  ) => {
     const finalTitle = title.trim() || "Untitled Instruction";
     const serializedContent = serializeArticleBlocksToHtml(blocks).trim() || `<p>${finalTitle}</p>`;
 
     try {
-      const created = await createMutation.mutateAsync({
-        title: finalTitle,
-        content: serializedContent,
-      });
+      let targetId = savedDraftId;
+      if (targetId) {
+        const updated = await updateMutation.mutateAsync({
+          id: targetId,
+          data: {
+            title: finalTitle,
+            content: serializedContent,
+            status,
+          },
+        });
+        targetId = updated.id || targetId;
+      } else {
+        const created = await createMutation.mutateAsync({
+          title: finalTitle,
+          content: serializedContent,
+          status,
+        });
+        targetId = created.id;
+        setSavedDraftId(created.id);
+      }
+
       showToast(successMessage);
       if (alwaysRedirect || router.query.returnUrl) {
         setTimeout(() => {
-          router.push(getReturnUrlWithTemplate(created.id));
+          router.push(getReturnUrlWithTemplate(targetId));
         }, 500);
       }
     } catch {
@@ -279,14 +305,28 @@ export default function AdminAddNewInstructionPage() {
     }
   };
 
+  const isSubmitting = createMutation.isPending || updateMutation.isPending;
+
   // Save Draft Handler
   const handleSaveDraft = () => {
-    void submitInstruction("Draft instruksi berhasil disimpan!", false);
+    void submitInstruction("Draft instruksi berhasil disimpan!", false, "draft");
+  };
+
+  // Upload instruction image to S3 via POST /api/v1/admin/instructions/images (BUG-022)
+  const handleUploadInstructionImage = async (file: File): Promise<string | null> => {
+    try {
+      const url = await adminInstructionService.uploadImage(file);
+      showToast("Gambar instruksi berhasil diunggah!");
+      return url;
+    } catch {
+      showToast("Gagal mengunggah gambar ke server, menggunakan pratinjau lokal.");
+      return null;
+    }
   };
 
   // Publish Handler
   const handlePublish = () => {
-    void submitInstruction("Instruksi berhasil dipublikasikan!", true);
+    void submitInstruction("Instruksi berhasil dipublikasikan!", true, "published");
   };
 
   // Header Title: Breadcrumb "Instruksi > Add New Instruction" (Matching Image 1)
@@ -310,6 +350,7 @@ export default function AdminAddNewInstructionPage() {
       <Button
         variant="inactive"
         size="sm"
+        disabled={isSubmitting}
         onClick={handleSaveDraft}
       >
         Save Draft
@@ -318,6 +359,7 @@ export default function AdminAddNewInstructionPage() {
       <Button
         variant="primary"
         size="sm"
+        disabled={isSubmitting}
         onClick={handlePublish}
       >
         Publish
@@ -427,6 +469,7 @@ export default function AdminAddNewInstructionPage() {
                 onBlocksChange={handleBlocksChange}
                 activeBlockId={activeBlockId}
                 onActiveBlockChange={setActiveBlockId}
+                onUploadImage={handleUploadInstructionImage}
                 zoom={zoom}
                 hideTitle={true}
               />

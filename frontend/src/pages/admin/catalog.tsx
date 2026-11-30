@@ -8,6 +8,7 @@ import {
   AdminCatalogActionButtons,
   AdminCatalogTable,
   AdminCatalogAddModal,
+  AdminCatalogBulkUploadModal,
   AdminCatalogDeleteModal,
 } from "@/features/admin/components/catalog";
 import {
@@ -18,10 +19,12 @@ import {
 import {
   useAdminCatalog,
   useToggleProductStatus,
+  useToggleCatalogListingStatus,
   useDeleteProducts,
   useCreateProduct,
   useUpdateProduct,
 } from "@/hooks/use-admin-catalog";
+import { adminCatalogService } from "@/services/admin-catalog.service";
 import { toast } from "@/stores/use-toast-store";
 
 export default function AdminCatalogPage() {
@@ -32,6 +35,8 @@ export default function AdminCatalogPage() {
   );
   const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
   const [isAddModalOpen, setIsAddModalOpen] = React.useState(false);
+  const [isBulkUploadModalOpen, setIsBulkUploadModalOpen] = React.useState(false);
+  const [isExportingCsv, setIsExportingCsv] = React.useState(false);
   const [editingItem, setEditingItem] = React.useState<AdminCatalogItem | null>(null);
   const [deleteModalState, setDeleteModalState] = React.useState<{
     isOpen: boolean;
@@ -61,6 +66,7 @@ export default function AdminCatalogPage() {
   });
 
   const toggleStatusMutation = useToggleProductStatus();
+  const toggleListingMutation = useToggleCatalogListingStatus();
   const deleteMutation = useDeleteProducts();
   const createProductMutation = useCreateProduct();
   const updateProductMutation = useUpdateProduct();
@@ -149,28 +155,28 @@ export default function AdminCatalogPage() {
   };
 
   /**
-   * Switch toggle on the far left column:
-   * Sets whether the game is actively listed in the user store catalog (status = 'listing')
-   * or archived/hidden (status = 'archive').
+   * Switch toggle on the far left column (De-list / Re-list, separate from Draft & Archive):
+   * - active === true  -> status = 'listing'  (visible & purchasable in public storefront)
+   * - active === false -> status = 'unlisted' (temporarily hidden from storefront; owners keep Library access)
    */
   const handleToggleStatus = (id: string, active: boolean) => {
-    toggleStatusMutation.mutate(
+    toggleListingMutation.mutate(
       {
         productId: id,
-        isActive: active,
+        isListed: active,
       },
       {
         onSuccess: () => {
           toast.success(
             active
-              ? "Game berhasil diaktifkan dan tampil di toko!"
-              : "Game dinonaktifkan."
+              ? "Game berhasil ditampilkan kembali di toko!"
+              : "Game berhasil di-delist (disembunyikan dari toko)."
           );
         },
         onError: (err: unknown) => {
           const msg =
             (err as { response?: { data?: { message?: string } } })?.response
-              ?.data?.message || "Gagal mengubah status game.";
+              ?.data?.message || "Gagal mengubah status listing game.";
           toast.error(msg);
         },
       }
@@ -299,6 +305,30 @@ export default function AdminCatalogPage() {
     </div>
   );
 
+  const handleExportCsv = async () => {
+    setIsExportingCsv(true);
+    try {
+      const blob = await adminCatalogService.exportCatalogCsv({
+        search: filters.searchQuery.trim() || undefined,
+        sort_by: filters.sortBy === "name_asc" ? "a_z" : "latest",
+      });
+      const dateTag = new Date().toISOString().slice(0, 10);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `gamezygo_catalog_${dateTag}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast.success("Data katalog berhasil diekspor ke CSV.", "Export Berhasil");
+    } catch {
+      toast.error("Gagal mengekspor data katalog ke CSV.", "Export Gagal");
+    } finally {
+      setIsExportingCsv(false);
+    }
+  };
+
   return (
     <>
       <Head>
@@ -317,11 +347,14 @@ export default function AdminCatalogPage() {
         onReload={() => refetch()}
       >
         <div className="space-y-6">
-          {/* 1. Three Action Buttons (View Archived, Edit Section, PO Management) */}
+          {/* 1. Action Buttons (View Archived, Edit Section, PO Management, Import CSV, Export CSV) */}
           <AdminCatalogActionButtons
             onViewArchived={() => router.push("/admin/catalog/archived")}
             onEditProductSection={() => router.push("/admin/catalog/section")}
             onPoManagement={() => router.push("/admin/pre-orders")}
+            onBulkImport={() => setIsBulkUploadModalOpen(true)}
+            onExportCsv={handleExportCsv}
+            isExportingCsv={isExportingCsv}
           />
 
           {/* 2. Mobile-Only Search & Filter Bar */}
@@ -378,6 +411,12 @@ export default function AdminCatalogPage() {
             setEditingItem(null);
           }}
           onSave={handleSaveItem}
+        />
+
+        {/* Bulk Import CSV Modal (BUG-009) */}
+        <AdminCatalogBulkUploadModal
+          isOpen={isBulkUploadModalOpen}
+          onClose={() => setIsBulkUploadModalOpen(false)}
         />
 
         {/* Delete Confirmation Modal */}

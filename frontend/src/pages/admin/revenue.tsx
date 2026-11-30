@@ -24,8 +24,7 @@ export default function AdminRevenuePage() {
   const [metricsPeriod, setMetricsPeriod] = React.useState<string>("today");
   const [orderPeriod, setOrderPeriod] = React.useState<string>("today");
   const [spreadPeriod, setSpreadPeriod] = React.useState<string>("today");
-  const [chartStartDate, setChartStartDate] = React.useState<string | undefined>(undefined);
-  const [chartEndDate, setChartEndDate] = React.useState<string | undefined>(undefined);
+  const [chartPeriod, setChartPeriod] = React.useState<string>("this_week");
 
   // 2. Granular queries: changing one filter ONLY fetches & renders skeleton for that specific card
   const {
@@ -41,8 +40,7 @@ export default function AdminRevenuePage() {
     isError: isChartError,
     refetch: refetchChart,
   } = useAdminRevenueChart({
-    start_date: chartStartDate,
-    end_date: chartEndDate,
+    period: chartPeriod,
   });
 
   const {
@@ -66,22 +64,6 @@ export default function AdminRevenuePage() {
   } = useAdminRevenueTables();
 
   const isEmptyState = router.isReady ? router.query.empty === "true" : false;
-
-  const handleDateRangeChange = (start: Date | null, end: Date | null) => {
-    if (!start || !end) {
-      setChartStartDate(undefined);
-      setChartEndDate(undefined);
-      return;
-    }
-    const formatDate = (d: Date) => {
-      const year = d.getFullYear();
-      const month = String(d.getMonth() + 1).padStart(2, "0");
-      const day = String(d.getDate()).padStart(2, "0");
-      return `${year}-${month}-${day}`;
-    };
-    setChartStartDate(formatDate(start));
-    setChartEndDate(formatDate(end));
-  };
 
   const handleReload = () => {
     refetchMetrics();
@@ -128,7 +110,8 @@ export default function AdminRevenuePage() {
               isEmpty={isEmptyState}
               isLoading={isChartLoading}
               data={chartData}
-              onChangeRange={handleDateRangeChange}
+              period={chartPeriod}
+              onPeriodChange={setChartPeriod}
             />
             <AdminIncomeSpreadCard
               isEmpty={isEmptyState}

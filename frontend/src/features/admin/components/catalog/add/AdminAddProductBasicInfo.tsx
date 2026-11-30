@@ -4,6 +4,7 @@ import { InputField } from "@/components/ui/InputField";
 import { Button } from "@/components/ui/Button";
 import { AdminSwitch } from "@/components/admin/AdminSwitch";
 import { AdminAddProductMediaUpload } from "./AdminAddProductMediaUpload";
+import { useAdminCategories } from "@/hooks/use-admin-categories";
 import {
   GENRE_CHOICES,
   type AdminAddProductFormData,
@@ -47,6 +48,8 @@ export function AdminAddProductBasicInfo({
   showPreOrder = true,
   className,
 }: AdminAddProductBasicInfoProps) {
+  const { data: adminCategoriesData } = useAdminCategories();
+
   // Canonical active genres from formData
   const canonicalSelectedGenres = React.useMemo(() => {
     if (!formData.genres?.length) return [];
@@ -55,16 +58,76 @@ export function AdminAddProductBasicInfo({
     );
   }, [formData.genres]);
 
-  // Combine standard GENRE_CHOICES with any unique custom genres
-  const allGenres = React.useMemo(() => {
-    const list = [...GENRE_CHOICES] as string[];
-    canonicalSelectedGenres.forEach((g) => {
-      if (!list.some((choice) => choice.toLowerCase() === g.toLowerCase())) {
-        list.push(g);
+  // Separate core "Genre" choices from custom Product Main Categories (preserves default GENRE_CHOICES + dynamic DB sub-categories)
+  const { allGenres, customCategoryGroups } = React.useMemo(() => {
+    const genreList: string[] = [...GENRE_CHOICES];
+    const customGroups: Array<{
+      id: string;
+      title: string;
+      items: string[];
+    }> = [];
+
+    const dynamicGroups = adminCategoriesData?.productCategories ?? [];
+    dynamicGroups.forEach((group) => {
+      const groupTitleLower = group.title.trim().toLowerCase();
+      // Launcher & Promotion are rendered in AdminAddProductLauncherSection
+      if (
+        groupTitleLower === "launcher" ||
+        groupTitleLower === "platform" ||
+        groupTitleLower === "promotion"
+      ) {
+        return;
+      }
+
+      if (groupTitleLower === "genre") {
+        (group.subCategories ?? []).forEach((sub) => {
+          const norm = normalizeGenreName(sub.name);
+          if (norm && !genreList.some((c) => c.toLowerCase() === norm.toLowerCase())) {
+            genreList.push(norm);
+          }
+        });
+        return;
+      }
+
+      // Custom Main Category with sub-categories -> render its own dedicated row below GENRE
+      if (group.subCategories && group.subCategories.length > 0) {
+        const uniqueSubs = Array.from(
+          new Set(group.subCategories.map((sub) => sub.name.trim()).filter(Boolean))
+        );
+        if (uniqueSubs.length > 0) {
+          customGroups.push({
+            id: group.id,
+            title: group.title.trim(),
+            items: uniqueSubs,
+          });
+        }
+        return;
+      }
+
+      // Legacy flat root category without sub-categories -> include in GENRE
+      if (group.title) {
+        const norm = normalizeGenreName(group.title);
+        if (norm && !genreList.some((c) => c.toLowerCase() === norm.toLowerCase())) {
+          genreList.push(norm);
+        }
       }
     });
-    return list;
-  }, [canonicalSelectedGenres]);
+
+    const customSubSet = new Set(
+      customGroups.flatMap((g) => g.items.map((item) => item.toLowerCase()))
+    );
+
+    canonicalSelectedGenres.forEach((g) => {
+      if (
+        !customSubSet.has(g.toLowerCase()) &&
+        !genreList.some((choice) => choice.toLowerCase() === g.toLowerCase())
+      ) {
+        genreList.push(g);
+      }
+    });
+
+    return { allGenres: genreList, customCategoryGroups: customGroups };
+  }, [adminCategoriesData, canonicalSelectedGenres]);
 
   const toggleGenre = (genre: string) => {
     const targetNorm = normalizeGenreName(genre);
@@ -153,25 +216,59 @@ export function AdminAddProductBasicInfo({
             GENRE
           </label>
           <div className="flex flex-wrap items-center gap-2">
-            {allGenres.map((genre) => {
-              const isSelected = canonicalSelectedGenres.some(
-                (g) => g.toLowerCase() === genre.toLowerCase()
-              );
-              return (
-                <Button
-                  key={genre}
-                  type="button"
-                  variant={isSelected ? "active" : "inactive"}
-                  size="sm"
-                  onClick={() => toggleGenre(genre)}
-                  className="cursor-pointer"
-                >
-                  {genre}
-                </Button>
-              );
-            })}
+            {allGenres.length === 0 ? (
+              <span className="text-body-xs text-gray-500 italic">
+                Belum ada genre. Tambahkan sub-kategori pada &quot;Genre&quot; di menu Kategori.
+              </span>
+            ) : (
+              allGenres.map((genre) => {
+                const isSelected = canonicalSelectedGenres.some(
+                  (g) => g.toLowerCase() === genre.toLowerCase()
+                );
+                return (
+                  <Button
+                    key={genre}
+                    type="button"
+                    variant={isSelected ? "active" : "inactive"}
+                    size="sm"
+                    onClick={() => toggleGenre(genre)}
+                    className="cursor-pointer"
+                  >
+                    {genre}
+                  </Button>
+                );
+              })
+            )}
           </div>
         </div>
+
+        {/* Dynamic Custom Product Main Categories (e.g. Promo / Event -> Happy New Year, etc.) */}
+        {customCategoryGroups.map((group) => (
+          <div key={group.id} className="flex flex-col gap-2.5 pt-1">
+            <label className="text-label-xs font-semibold tracking-wider text-gray-400 uppercase select-none">
+              {group.title}
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              {group.items.map((subName) => {
+                const isSelected = canonicalSelectedGenres.some(
+                  (g) => g.toLowerCase() === subName.toLowerCase()
+                );
+                return (
+                  <Button
+                    key={`${group.id}-${subName}`}
+                    type="button"
+                    variant={isSelected ? "active" : "inactive"}
+                    size="sm"
+                    onClick={() => toggleGenre(subName)}
+                    className="cursor-pointer"
+                  >
+                    {subName}
+                  </Button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   );

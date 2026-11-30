@@ -202,7 +202,7 @@ export function AdminAddVoucherUserModal({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari di toko"
+              placeholder="Cari email user..."
               className="w-full h-11 pl-10 pr-10 bg-deep-blue-900 border border-deep-blue-700 rounded-lg text-label-xs sm:text-sm text-white placeholder-gray-500 focus:outline-none focus:border-gray-400 transition-colors"
             />
             {search && (

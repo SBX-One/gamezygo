@@ -30,6 +30,7 @@ import { useAddToCart } from "@/hooks/use-cart";
 import { useAddToWishlist, useRemoveFromWishlist } from "@/hooks/use-wishlist";
 import { useAuthStore } from "@/stores/use-auth-store";
 import { formatRupiah, formatDiscount } from "@/utils/formatters";
+import { InstructionContentRenderer } from "@/components/shared/InstructionContentRenderer";
 
 // ============================================================================
 // SVG ICONS
@@ -248,7 +249,7 @@ export default function GameStoreDetailPage() {
   const apiProduct = productApiRes?.data;
 
   // Cart store integration
-  const { addItem, toggleCart, isInCart } = useCartStore();
+  const { addItem, toggleCart, isInCart, clearOrderDetails } = useCartStore();
   const { isGameOwned } = useOwnedGames();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const authUser = useAuthStore((s) => s.user);
@@ -590,6 +591,9 @@ export default function GameStoreDetailPage() {
       }
     }
 
+    // Reset any stale previous order state before starting direct purchase
+    clearOrderDetails();
+
     try {
       if (typeof window !== "undefined") {
         sessionStorage.setItem(
@@ -609,15 +613,18 @@ export default function GameStoreDetailPage() {
       // ignore
     }
 
+    const backTarget = router.asPath && router.asPath.startsWith("/") ? router.asPath : `/store/${id}`;
+    const directCheckoutUrl = `/checkout?mode=direct&from=${encodeURIComponent(backTarget)}`;
+
     if (!isAuthenticated) {
       showToast("Silakan login terlebih dahulu untuk checkout.", "warning");
       setTimeout(() => {
-        router.push("/login?redirect=/checkout");
+        router.push(`/login?redirect=${encodeURIComponent(directCheckoutUrl)}`);
       }, 500);
       return;
     }
 
-    router.push("/checkout");
+    router.push(directCheckoutUrl);
   };
 
   // Wishlist Handler
@@ -1130,155 +1137,168 @@ export default function GameStoreDetailPage() {
               {/* ===================================================================
                   DETAIL SPESIFIKASI (MINIMUM & REKOMENDASI)
                   =================================================================== */}
-              <section className="w-full min-w-0 max-w-full flex flex-col gap-4 sm:gap-6 pt-2 sm:pt-4">
-                <h2 className="text-h3 font-semibold text-gray-100">
-                  Detail Spesifikasi
-                </h2>
+              {(() => {
+                const hasSpecValue = (val?: string | null) => {
+                  const trimmed = (val ?? "").trim();
+                  return Boolean(trimmed) && trimmed !== "-";
+                };
+                const minSpecItems = [
+                  { label: "OS", value: minSpecs.os },
+                  { label: "CPU", value: minSpecs.cpu },
+                  { label: "RAM", value: minSpecs.ram },
+                  { label: "GPU", value: minSpecs.gpu },
+                  { label: "DirectX", value: minSpecs.directx },
+                  { label: "Storage", value: minSpecs.storage },
+                  { label: "Sound Card", value: minSpecs.soundCard },
+                ].filter((item) => hasSpecValue(item.value));
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 min-w-0">
-                  {/* Card 1: MINIMUM */}
-                  <div className="w-full rounded-xl bg-deep-blue-900 border border-white/10 p-4 sm:p-6 flex flex-col gap-4 min-w-0">
-                    <span className="text-body-md font-semibold text-gray-50 uppercase">
-                      MINIMUM
-                    </span>
+                const recSpecItems = [
+                  { label: "OS", value: recSpecs.os },
+                  { label: "CPU", value: recSpecs.cpu },
+                  { label: "RAM", value: recSpecs.ram },
+                  { label: "GPU", value: recSpecs.gpu },
+                  { label: "DirectX", value: recSpecs.directx },
+                  { label: "Storage", value: recSpecs.storage },
+                  { label: "Sound Card", value: recSpecs.soundCard },
+                ].filter((item) => hasSpecValue(item.value));
 
-                    <div className="flex flex-col gap-4 sm:gap-6 text-body-sm min-w-0">
-                      <div className="flex flex-col gap-1.5 sm:gap-2">
-                        <span className="text-body-xs text-gray-400">OS</span>
-                        <span className="text-body-sm text-gray-100 font-semibold wrap-break-word">{minSpecs.os}</span>
-                      </div>
-                      <div className="flex flex-col gap-1.5 sm:gap-2">
-                        <span className="text-body-xs text-gray-400">CPU</span>
-                        <span className="text-body-sm text-gray-100 font-semibold wrap-break-word">{minSpecs.cpu}</span>
-                      </div>
-                      <div className="flex flex-col gap-1.5 sm:gap-2">
-                        <span className="text-body-xs text-gray-400">RAM</span>
-                        <span className="text-body-sm text-gray-100 font-semibold wrap-break-word">{minSpecs.ram}</span>
-                      </div>
-                      <div className="flex flex-col gap-1.5 sm:gap-2">
-                        <span className="text-body-xs text-gray-400">GPU</span>
-                        <span className="text-body-sm text-gray-100 font-semibold wrap-break-word">{minSpecs.gpu}</span>
-                      </div>
-                      <div className="flex flex-col gap-1.5 sm:gap-2">
-                        <span className="text-body-xs text-gray-400">DirectX</span>
-                        <span className="text-body-sm text-gray-100 font-semibold wrap-break-word">{minSpecs.directx}</span>
-                      </div>
-                      <div className="flex flex-col gap-1.5 sm:gap-2">
-                        <span className="text-body-xs text-gray-400">Storage</span>
-                        <span className="text-body-sm text-gray-100 font-semibold wrap-break-word">{minSpecs.storage}</span>
-                      </div>
-                      <div className="flex flex-col gap-1.5 sm:gap-2">
-                        <span className="text-body-xs text-gray-400">Sound Card</span>
-                        <span className="text-body-sm text-gray-100 font-semibold wrap-break-word">
-                          {minSpecs.soundCard || "DX Compatible"}
-                        </span>
-                      </div>
+                if (minSpecItems.length === 0 && recSpecItems.length === 0) {
+                  return null;
+                }
+
+                return (
+                  <section className="w-full min-w-0 max-w-full flex flex-col gap-4 sm:gap-6 pt-2 sm:pt-4">
+                    <h2 className="text-h3 font-semibold text-gray-100">
+                      Detail Spesifikasi
+                    </h2>
+
+                    <div
+                      className={cn(
+                        "grid gap-4 sm:gap-6 min-w-0",
+                        minSpecItems.length > 0 && recSpecItems.length > 0
+                          ? "grid-cols-1 md:grid-cols-2"
+                          : "grid-cols-1"
+                      )}
+                    >
+                      {/* Card 1: MINIMUM */}
+                      {minSpecItems.length > 0 && (
+                        <div className="w-full rounded-xl bg-deep-blue-900 border border-white/10 p-4 sm:p-6 flex flex-col gap-4 min-w-0">
+                          <span className="text-body-md font-semibold text-gray-50 uppercase">
+                            MINIMUM
+                          </span>
+
+                          <div className="flex flex-col gap-4 sm:gap-6 text-body-sm min-w-0">
+                            {minSpecItems.map((spec) => (
+                              <div key={spec.label} className="flex flex-col gap-1.5 sm:gap-2">
+                                <span className="text-body-xs text-gray-400">{spec.label}</span>
+                                <span className="text-body-sm text-gray-100 font-semibold wrap-break-word">
+                                  {spec.value}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Card 2: REKOMENDASI */}
+                      {recSpecItems.length > 0 && (
+                        <div className="w-full rounded-xl bg-deep-blue-900 border border-white/10 p-4 sm:p-6 flex flex-col gap-4 min-w-0">
+                          <span className="text-body-md font-semibold text-gray-50 uppercase">
+                            REKOMENDASI
+                          </span>
+
+                          <div className="flex flex-col gap-4 sm:gap-6 text-body-sm min-w-0">
+                            {recSpecItems.map((spec) => (
+                              <div key={spec.label} className="flex flex-col gap-1.5 sm:gap-2">
+                                <span className="text-body-xs text-gray-400">{spec.label}</span>
+                                <span className="text-body-sm text-gray-100 font-semibold wrap-break-word">
+                                  {spec.value}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                     </div>
-                  </div>
-
-                  {/* Card 2: REKOMENDASI */}
-                  <div className="w-full rounded-xl bg-deep-blue-900 border border-white/10 p-4 sm:p-6 flex flex-col gap-4 min-w-0">
-                    <span className="text-body-md font-semibold text-gray-50 uppercase">
-                      REKOMENDASI
-                    </span>
-
-                    <div className="flex flex-col gap-4 sm:gap-6 text-body-sm min-w-0">
-                      <div className="flex flex-col gap-1.5 sm:gap-2">
-                        <span className="text-body-xs text-gray-400">OS</span>
-                        <span className="text-body-sm text-gray-100 font-semibold wrap-break-word">{recSpecs.os}</span>
-                      </div>
-                      <div className="flex flex-col gap-1.5 sm:gap-2">
-                        <span className="text-body-xs text-gray-400">CPU</span>
-                        <span className="text-body-sm text-gray-100 font-semibold wrap-break-word">{recSpecs.cpu}</span>
-                      </div>
-                      <div className="flex flex-col gap-1.5 sm:gap-2">
-                        <span className="text-body-xs text-gray-400">RAM</span>
-                        <span className="text-body-sm text-gray-100 font-semibold wrap-break-word">{recSpecs.ram}</span>
-                      </div>
-                      <div className="flex flex-col gap-1.5 sm:gap-2">
-                        <span className="text-body-xs text-gray-400">GPU</span>
-                        <span className="text-body-sm text-gray-100 font-semibold wrap-break-word">{recSpecs.gpu}</span>
-                      </div>
-                      <div className="flex flex-col gap-1.5 sm:gap-2">
-                        <span className="text-body-xs text-gray-400">DirectX</span>
-                        <span className="text-body-sm text-gray-100 font-semibold wrap-break-word">{recSpecs.directx}</span>
-                      </div>
-                      <div className="flex flex-col gap-1.5 sm:gap-2">
-                        <span className="text-body-xs text-gray-400">Storage</span>
-                        <span className="text-body-sm text-gray-100 font-semibold wrap-break-word">{recSpecs.storage}</span>
-                      </div>
-                      <div className="flex flex-col gap-1.5 sm:gap-2">
-                        <span className="text-body-xs text-gray-400">Sound Card</span>
-                        <span className="text-body-sm text-gray-100 font-semibold wrap-break-word">
-                          {recSpecs.soundCard || "DX Compatible"}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </section>
+                  </section>
+                );
+              })()}
 
               {/* ===================================================================
-                  PANDUAN MENGUNDUH (4 STEP GUIDE)
+                  PANDUAN MENGUNDUH (DYNAMIC INSTRUCTION TEMPLATE OR DEFAULT 4 STEPS)
                   =================================================================== */}
               <section id="panduan-mengunduh" className="w-full min-w-0 max-w-full flex flex-col gap-4 sm:gap-6 pt-2 sm:pt-4 scroll-mt-28">
                 <h2 className="text-h3 font-semibold text-gray-100">
-                  Panduan Mengunduh
+                  {apiProduct?.product_instruction?.title || "Panduan Mengunduh"}
                 </h2>
 
                 <div className="w-full rounded-xl bg-deep-blue-900 border border-white/10 p-5 sm:p-8 flex flex-col gap-4 sm:gap-6 min-w-0">
                   <div className="grid gap-5 sm:gap-6 pl-4 sm:pl-6 border-l-gradient-primary min-w-0">
-                    {/* Step 1 */}
-                    <div className="grid gap-1.5 sm:gap-2 border-b-gradient-secondary pb-4 sm:pb-6 min-w-0">
-                      <span className="text-body-xs text-gray-400 uppercase">
-                        LANGKAH 1
-                      </span>
-                      <h3 className="text-body-md font-semibold text-gray-100">
-                        Buka launcher Steam atau unduh di Gamezygo
-                      </h3>
-                      <p className="text-body-sm text-gray-400">
-                        Buka katalog pembelian Anda di Gamezygo lalu klik &apos;Unduh Game&apos; atau buka launcher Steam resmi di PC Anda.
-                      </p>
-                    </div>
+                    {(() => {
+                      const instructionContent = apiProduct?.product_instruction?.content?.trim();
 
-                    {/* Step 2 */}
-                    <div className="grid gap-1.5 sm:gap-2 border-b-gradient-secondary pb-4 sm:pb-6 min-w-0">
-                      <span className="text-body-xs text-gray-400 uppercase">
-                        LANGKAH 2
-                      </span>
-                      <h3 className="text-body-md font-semibold text-gray-100">
-                        Masukkan Akun yang telah diberikan
-                      </h3>
-                      <p className="text-body-sm text-gray-400">
-                        Salin dan tempel Username serta Password akun game yang tertera pada kotak &apos;Informasi Akun Game&apos; di atas.
-                      </p>
-                    </div>
+                      if (instructionContent) {
+                        return (
+                          <InstructionContentRenderer content={instructionContent} />
+                        );
+                      }
 
-                    {/* Step 3 */}
-                    <div className="grid gap-1.5 sm:gap-2 border-b-gradient-secondary pb-4 sm:pb-6 min-w-0">
-                      <span className="text-body-xs text-gray-400 uppercase">
-                        LANGKAH 3
-                      </span>
-                      <h3 className="text-body-md font-semibold text-gray-100">
-                        Masuk ke library dan install game
-                      </h3>
-                      <p className="text-body-sm text-gray-400">
-                        Setelah berhasil login ke Steam, buka tab Library, temukan game ini dan klik &apos;Install&apos; lalu tunggu hingga proses unduhan selesai.
-                      </p>
-                    </div>
+                      return (
+                        <>
+                          {/* Step 1 */}
+                          <div className="grid gap-1.5 sm:gap-2 border-b-gradient-secondary pb-4 sm:pb-6 min-w-0">
+                            <span className="text-body-xs text-gray-400 uppercase">
+                              LANGKAH 1
+                            </span>
+                            <h3 className="text-body-md font-semibold text-gray-100">
+                              Buka launcher Steam atau unduh di Gamezygo
+                            </h3>
+                            <p className="text-body-sm text-gray-400">
+                              Buka katalog pembelian Anda di Gamezygo lalu klik &apos;Unduh Game&apos; atau buka launcher Steam resmi di PC Anda.
+                            </p>
+                          </div>
 
-                    {/* Step 4 */}
-                    <div className="grid gap-1.5 sm:gap-2 border-b-gradient-secondary pb-4 sm:pb-6 min-w-0">
-                      <span className="text-body-xs text-gray-400 uppercase">
-                        LANGKAH 4
-                      </span>
-                      <h3 className="text-body-md font-semibold text-gray-100">
-                        Login Steam &gt; Aktifkan Steam Mode Offline &gt; Mainkan Game Offline
-                      </h3>
-                      <p className="text-body-sm text-gray-400">
-                        Penting: Sebelum bermain, ubah status Steam ke &apos;Go Offline&apos; melalui menu Steam &gt; Go Offline agar akun tidak bentrok dengan pengguna lain.
-                      </p>
-                    </div>
+                          {/* Step 2 */}
+                          <div className="grid gap-1.5 sm:gap-2 border-b-gradient-secondary pb-4 sm:pb-6 min-w-0">
+                            <span className="text-body-xs text-gray-400 uppercase">
+                              LANGKAH 2
+                            </span>
+                            <h3 className="text-body-md font-semibold text-gray-100">
+                              Masukkan Akun yang telah diberikan
+                            </h3>
+                            <p className="text-body-sm text-gray-400">
+                              Salin dan tempel Username serta Password akun game yang tertera pada kotak &apos;Informasi Akun Game&apos; di atas.
+                            </p>
+                          </div>
+
+                          {/* Step 3 */}
+                          <div className="grid gap-1.5 sm:gap-2 border-b-gradient-secondary pb-4 sm:pb-6 min-w-0">
+                            <span className="text-body-xs text-gray-400 uppercase">
+                              LANGKAH 3
+                            </span>
+                            <h3 className="text-body-md font-semibold text-gray-100">
+                              Masuk ke library dan install game
+                            </h3>
+                            <p className="text-body-sm text-gray-400">
+                              Setelah berhasil login ke Steam, buka tab Library, temukan game ini dan klik &apos;Install&apos; lalu tunggu hingga proses unduhan selesai.
+                            </p>
+                          </div>
+
+                          {/* Step 4 */}
+                          <div className="grid gap-1.5 sm:gap-2 border-b-gradient-secondary pb-4 sm:pb-6 min-w-0">
+                            <span className="text-body-xs text-gray-400 uppercase">
+                              LANGKAH 4
+                            </span>
+                            <h3 className="text-body-md font-semibold text-gray-100">
+                              Login Steam &gt; Aktifkan Steam Mode Offline &gt; Mainkan Game Offline
+                            </h3>
+                            <p className="text-body-sm text-gray-400">
+                              Penting: Sebelum bermain, ubah status Steam ke &apos;Go Offline&apos; melalui menu Steam &gt; Go Offline agar akun tidak bentrok dengan pengguna lain.
+                            </p>
+                          </div>
+                        </>
+                      );
+                    })()}
                   </div>
                 </div>
               </section>

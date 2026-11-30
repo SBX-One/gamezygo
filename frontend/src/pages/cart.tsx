@@ -5,6 +5,7 @@ import { StoreLayout } from "@/components/layout";
 import { Button, EmptyState, ListRowSkeleton, Toast, Item } from "@/components/ui";
 import { useCart, useRemoveFromCart, useClearCart } from "@/hooks/use-cart";
 import { useUserLibrary } from "@/hooks/use-library";
+import { isPubliclyVisibleProduct } from "@/services/products.service";
 import { formatRupiah, formatDiscount } from "@/utils/formatters";
 import { useAuthStore } from "@/stores/use-auth-store";
 import { useCartStore } from "@/stores/use-cart-store";
@@ -78,6 +79,7 @@ export default function CartPage() {
   const storeCartItems = useCartStore((s) => s.cartItems);
   const removeItemFromStore = useCartStore((s) => s.removeItem);
   const clearCartStore = useCartStore((s) => s.clearCart);
+  const clearOrderDetails = useCartStore((s) => s.clearOrderDetails);
 
   // Server-side Cart API Hook
   const { data: cartApiRes, isLoading: isCartApiLoading } = useCart();
@@ -100,12 +102,21 @@ export default function CartPage() {
     return set;
   }, [libraryRes]);
 
+  const isCartItemAvailable = React.useCallback((item: unknown): boolean => {
+    if (!isPubliclyVisibleProduct(item)) return false;
+    const raw = item as { is_available?: boolean; available?: boolean };
+    if (raw.is_available === false || raw.available === false) return false;
+    return true;
+  }, []);
+
   // Computed Cart Items (prioritizes API when authenticated, else local Zustand store)
   const cartItems: CartItemData[] = React.useMemo(() => {
     if (isAuthenticated) {
       if (cartApiRes?.data?.items) {
         return cartApiRes.data.items
           .filter((item) => {
+            // Never show games that are archived/de-listed/unavailable (BUG-014)
+            if (!isCartItemAvailable(item)) return false;
             // Never show games that the user already owns!
             const idMatch = ownedGameIds.has(String(item.id));
             const nameMatch = ownedGameIds.has(item.name.toLowerCase().trim());
@@ -129,6 +140,7 @@ export default function CartPage() {
     }
     return storeCartItems
       .filter((item) => {
+        if (item.product && !isCartItemAvailable(item.product)) return false;
         const idMatch = ownedGameIds.has(String(item.productId));
         const nameMatch = ownedGameIds.has((item.product?.title || "").toLowerCase().trim());
         return !idMatch && !nameMatch;
@@ -142,7 +154,61 @@ export default function CartPage() {
         originalPriceFormatted: formatRupiah(item.product?.originalPrice || item.product?.price || 0),
         price: item.product?.price || 0,
       }));
-  }, [isAuthenticated, cartApiRes, isCartApiLoading, storeCartItems, ownedGameIds]);
+  }, [isAuthenticated, cartApiRes, isCartApiLoading, storeCartItems, ownedGameIds, isCartItemAvailable]);
+
+  // Auto-prune de-listed, archived, or unavailable items from cart & notify user (BUG-014)
+  const notifiedUnavailableRef = React.useRef<Set<string>>(new Set());
+  React.useEffect(() => {
+    if (!isAuthenticated || !cartApiRes?.data?.items) return;
+
+    const unavailableItems = cartApiRes.data.items.filter(
+      (item) => !isCartItemAvailable(item)
+    );
+
+    if (unavailableItems.length > 0) {
+      const newlyDetected = unavailableItems.filter(
+        (item) => !notifiedUnavailableRef.current.has(String(item.id))
+      );
+      unavailableItems.forEach((item) => {
+        notifiedUnavailableRef.current.add(String(item.id));
+        removeItemFromStore(String(item.id));
+        removeCartMutation.mutate(item.id);
+      });
+      if (newlyDetected.length > 0) {
+        const names = newlyDetected.map((i) => `"${i.name}"`).join(", ");
+        setToastMessage({
+          type: "error",
+          title: "Produk Tidak Tersedia",
+          description: `${names} sedang di-delist atau diarsipkan dan telah dihapus dari keranjang Anda.`,
+        });
+      }
+    }
+
+    // Detect items silently pruned by backend (e.g. archived/delisted before GET /user/cart)
+    const apiIds = new Set(cartApiRes.data.items.map((i) => String(i.id)));
+    const prunedFromServer = storeCartItems.filter((localItem) => {
+      const idStr = String(localItem.productId);
+      const titleLower = (localItem.product?.title || "").toLowerCase().trim();
+      const isOwned =
+        ownedGameIds.has(idStr) || (titleLower ? ownedGameIds.has(titleLower) : false);
+      return !isOwned && !apiIds.has(idStr) && !notifiedUnavailableRef.current.has(idStr);
+    });
+
+    if (prunedFromServer.length > 0) {
+      prunedFromServer.forEach((item) => {
+        notifiedUnavailableRef.current.add(String(item.productId));
+        removeItemFromStore(String(item.productId));
+      });
+      const names = prunedFromServer
+        .map((i) => `"${i.product?.title || "Produk"}"`)
+        .join(", ");
+      setToastMessage({
+        type: "error",
+        title: "Produk Tidak Tersedia",
+        description: `${names} sudah tidak tersedia (diarsipkan/di-delist) dan telah dihapus dari keranjang Anda.`,
+      });
+    }
+  }, [isAuthenticated, cartApiRes?.data?.items, storeCartItems, ownedGameIds, isCartItemAvailable, removeCartMutation, removeItemFromStore]);
 
   // Auto-cleanup: If backend cart database returns items that the user already owns in Library,
   // silently delete them from the database so cart in DB stays clean!
@@ -213,14 +279,23 @@ export default function CartPage() {
   // Clear all items (switches to Empty State)
   const handleClearAll = () => {
     clearCartStore();
+    clearOrderDetails();
+    try {
+      if (typeof window !== "undefined") {
+        sessionStorage.removeItem("gamezygo_checkout_items");
+      }
+    } catch {
+      // ignore storage error
+    }
     if (isAuthenticated && cartApiRes?.data) {
       clearCartMutation.mutate();
     }
-    showToast("error", "Keranjang Dikosongkan", "Semua item di keranjang telah dihapus.");
+    showToast("error", "Keranjang Dikosongkan", "Semua item di keranjang sudah berhasil dikosongkan.");
   };
 
   // Buy Now on Single Item
   const handleBuyNow = (item: CartItemData) => {
+    clearOrderDetails();
     try {
       if (typeof window !== "undefined") {
         sessionStorage.setItem("gamezygo_checkout_items", JSON.stringify([item]));
@@ -232,14 +307,14 @@ export default function CartPage() {
     if (!isAuthenticated) {
       showToast("error", "Login Diperlukan", "Silakan login terlebih dahulu untuk melanjutkan checkout.");
       setTimeout(() => {
-        router.push("/login?redirect=/checkout");
+        router.push(`/login?redirect=${encodeURIComponent("/checkout?mode=direct")}`);
       }, 500);
       return;
     }
 
     showToast("success", "Membeli Sekarang", `Melanjutkan pembelian langsung untuk ${item.title}...`);
     setTimeout(() => {
-      router.push("/checkout");
+      router.push("/checkout?mode=direct");
     }, 400);
   };
 
@@ -249,9 +324,10 @@ export default function CartPage() {
       showToast("error", "Keranjang Kosong", "Tambahkan game ke keranjang terlebih dahulu.");
       return;
     }
+    clearOrderDetails();
     try {
       if (typeof window !== "undefined") {
-        sessionStorage.setItem("gamezygo_checkout_items", JSON.stringify(cartItems));
+        sessionStorage.removeItem("gamezygo_checkout_items");
       }
     } catch {
       // ignore storage error
@@ -286,7 +362,7 @@ export default function CartPage() {
       <StoreLayout
         hideNavbar={true}
         hideSidebar={true}
-        contentClassName="w-full mx-auto px-4 sm:px-8 lg:px-20 flex flex-col"
+        contentClassName="w-full mx-auto px-4 sm:px-8 lg:px-20 flex flex-col min-h-[calc(100vh-220px)] pb-16"
       >
         {/* ========================================================
             1. PAGE TITLE & FULL-WIDTH DIVIDER (With Back Button)
@@ -312,11 +388,11 @@ export default function CartPage() {
         {/* ========================================================
             2. TWO-COLUMN LAYOUT: Left (Cart List/Empty) & Right (Detail Transaksi)
            ======================================================== */}
-        <div className="flex flex-col-reverse fi lg:grid  lg:grid-cols-14 gap-8 lg:gap-12 items-start w-full">
+        <div className="flex flex-col-reverse lg:grid lg:grid-cols-12 gap-8 lg:gap-12 items-start w-full min-h-[420px] min-w-0">
           {/* ======================================================
               LEFT COLUMN: Subheader (Total Items + Hapus Semua) + Items
              ====================================================== */}
-          <div className="lg:col-span-8 flex flex-col w-full">
+          <div className="lg:col-span-7 flex flex-col w-full min-w-0">
             {/* Subheader bar */}
             <div className="flex items-center justify-between pb-4 border-b-gradient-secondary mb-6">
               <span className="text-body-sm  text-gray-400">
@@ -376,7 +452,7 @@ export default function CartPage() {
           {/* ======================================================
               RIGHT COLUMN: "Detail Transaksi" Summary Card
              ====================================================== */}
-          <div className="lg:col-span-6 w-full lg:sticky top-28">
+          <div className="lg:col-span-5 w-full lg:sticky top-28 min-w-0">
             <div className=" rounded-lg border-gradient-secondary p-6 flex flex-col gap-8">
               {/* TOTAL BELANJA BOX */}
               <div className="bg-surface-secondary-default border-gradient-secondary rounded-lg px-4 py-3.5 flex items-center justify-between">

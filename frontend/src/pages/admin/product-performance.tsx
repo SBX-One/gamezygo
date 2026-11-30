@@ -44,17 +44,28 @@ export default function AdminProductPerformancePage() {
     typeof router.query.id === "string" && router.query.id.trim()
       ? router.query.id.trim()
       : "";
+  const routeName =
+    typeof router.query.name === "string" && router.query.name.trim()
+      ? router.query.name.trim()
+      : "";
 
-  // Fallback to the first product in catalog if /admin/product-performance is opened directly without [id]
+  // Resolve product ID from catalog when opened via ?name=... or directly without [id]
   const fallbackCatalogQuery = useQuery({
-    queryKey: ["admin-catalog-first-product"],
+    queryKey: ["admin-catalog-resolve-product", routeName],
     queryFn: async () => {
       const response = await apiClient.get<{
-        data?: { products?: Array<{ id: number | string }> };
-      }>("/admin/catalog", { params: { per_page: 1 } });
-      return response.data?.data?.products?.[0]?.id
-        ? String(response.data.data.products[0].id)
-        : "";
+        data?: { products?: Array<{ id: number | string; name?: string }> };
+      }>("/admin/catalog", {
+        params: routeName ? { search: routeName, per_page: 20 } : { per_page: 1 },
+      });
+      const list = response.data?.data?.products ?? [];
+      if (routeName) {
+        const exact = list.find(
+          (p) => (p.name || "").trim().toLowerCase() === routeName.toLowerCase()
+        );
+        if (exact?.id) return String(exact.id);
+      }
+      return list[0]?.id ? String(list[0].id) : "";
     },
     enabled: router.isReady && !routeId,
     staleTime: 60 * 1000,
@@ -113,6 +124,33 @@ export default function AdminProductPerformancePage() {
         date: tx.date,
       }));
   }, [recentTransactions, resolvedProductId]);
+
+  const productChartData = React.useMemo(() => {
+    const rawChart = (
+      productRevenue as unknown as {
+        revenue_chart?: Array<{ day?: string; label?: string; revenue?: number; total?: number }>;
+      }
+    )?.revenue_chart;
+    if (Array.isArray(rawChart) && rawChart.length > 0) {
+      return rawChart.map((pt, idx) => ({
+        day: pt.day || pt.label || `Hari ${idx + 1}`,
+        revenue: Number(pt.revenue ?? pt.total ?? 0),
+      }));
+    }
+
+    if (productOrders.length === 0) return [];
+    const grouped = new Map<string, number>();
+    productOrders.forEach((order) => {
+      if (order.status !== "completed") return;
+      const numeric = parseInt(String(order.price).replace(/\D/g, ""), 10) || 0;
+      const dayKey = order.date || "Transaksi";
+      grouped.set(dayKey, (grouped.get(dayKey) ?? 0) + Math.round(numeric / 1000));
+    });
+    return Array.from(grouped.entries()).map(([day, revenue]) => ({
+      day,
+      revenue,
+    }));
+  }, [productRevenue, productOrders]);
 
   const isLoading =
     !router.isReady ||
@@ -180,8 +218,8 @@ export default function AdminProductPerformancePage() {
 
               <section className="relative z-10">
                 <AdminProductRevenueChartCard
-                  isEmpty={true}
-                  data={[]}
+                  isEmpty={productChartData.length === 0}
+                  data={productChartData}
                 />
               </section>
 

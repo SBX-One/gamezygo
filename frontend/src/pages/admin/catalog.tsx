@@ -85,6 +85,9 @@ export default function AdminCatalogPage() {
   const filteredItems = React.useMemo(() => {
     return items
       .filter((item) => {
+        // Never display Pre-Order games in regular Admin Catalog (BUG-080)
+        if (item.isPreOrder) return false;
+
         // 1. Search Query
         if (
           filters.searchQuery.trim() &&
@@ -95,8 +98,7 @@ export default function AdminCatalogPage() {
           return false;
         }
 
-        // 2. Status Checkboxes (Pre-order, Draft, Unlisted)
-        if (filters.isPreOrder && !item.isPreOrder) return false;
+        // 2. Status Checkboxes (Draft, Unlisted)
         if (filters.isDraft && !item.isDraft) return false;
         if (filters.isUnlisted && !item.isUnlisted) return false;
 
@@ -124,7 +126,6 @@ export default function AdminCatalogPage() {
   }, [items, filters]);
 
   const hasActiveClientFilters =
-    Boolean(filters.isPreOrder) ||
     Boolean(filters.isDraft) ||
     Boolean(filters.isUnlisted) ||
     filters.categories.length > 0 ||

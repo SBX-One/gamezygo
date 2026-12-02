@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/Button";
 import {
   AdminProductHeroBanner,
   AdminProductMetricsSection,
-  AdminProductRevenueChartCard,
+  AdminRevenueChartCard,
   AdminProductOrdersTableSection,
 } from "@/features/admin";
 import { apiClient } from "@/lib/api-client";
@@ -72,13 +72,15 @@ export default function AdminProductPerformancePage() {
   });
 
   const resolvedProductId = routeId || fallbackCatalogQuery.data || "";
+  const [chartPeriod, setChartPeriod] = React.useState<string>("this_week");
 
   const {
     data: productRevenue,
     isLoading: isRevenueLoading,
+    isFetching: isRevenueFetching,
     isError,
     refetch,
-  } = useAdminProductRevenue(resolvedProductId);
+  } = useAdminProductRevenue(resolvedProductId, chartPeriod);
 
   const { transactions: recentTransactions } = useAdminRecentTransactions(100);
 
@@ -217,9 +219,12 @@ export default function AdminProductPerformancePage() {
               </section>
 
               <section className="relative z-10">
-                <AdminProductRevenueChartCard
+                <AdminRevenueChartCard
                   isEmpty={productChartData.length === 0}
                   data={productChartData}
+                  period={chartPeriod}
+                  onPeriodChange={setChartPeriod}
+                  isLoading={isRevenueFetching}
                 />
               </section>
 

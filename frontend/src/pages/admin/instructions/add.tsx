@@ -368,7 +368,7 @@ export default function AdminAddNewInstructionPage() {
         disabled={isSubmitting}
         onClick={handlePublish}
       >
-        Publish
+        Save
       </Button>
     </div>
   );
@@ -413,10 +413,11 @@ export default function AdminAddNewInstructionPage() {
               type="button"
               variant="primary"
               size="sm"
+              disabled={isSubmitting}
               onClick={handlePublish}
               className="w-full justify-center"
             >
-              Publish
+              Save
             </Button>
             <Button
               type="button"

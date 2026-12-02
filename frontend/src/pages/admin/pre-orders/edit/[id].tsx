@@ -205,6 +205,7 @@ export default function AdminPreOrderEditProductPage() {
           payload.append("price", String(cleanPrice));
           payload.append("steam_url", formData.storeUrl || "");
           payload.append("status", targetStatus);
+          payload.append("is_pre_order", formData.isPreOrder ? "1" : "0");
           payload.append("is_preorder", formData.isPreOrder ? "1" : "0");
           if (formData.accountUsername) {
             payload.append("game_account[username]", formData.accountUsername);
@@ -231,6 +232,7 @@ export default function AdminPreOrderEditProductPage() {
               price: cleanPrice,
               steam_url: formData.storeUrl,
               status: targetStatus,
+              is_pre_order: formData.isPreOrder ? 1 : 0,
               is_preorder: formData.isPreOrder,
               image_url: formData.imageSrc,
               genres: formData.genres,
@@ -314,6 +316,7 @@ export default function AdminPreOrderEditProductPage() {
         payload.append("price", String(cleanPrice));
         payload.append("steam_url", formData.storeUrl || "");
         payload.append("status", targetStatus);
+        payload.append("is_pre_order", targetStatus === "pre-order" ? "1" : "0");
         payload.append("is_preorder", targetStatus === "pre-order" ? "1" : "0");
         if (isContinueToList) {
           if (formData.accountUsername) {
@@ -350,6 +353,7 @@ export default function AdminPreOrderEditProductPage() {
             price: cleanPrice,
             steam_url: formData.storeUrl,
             status: targetStatus,
+            is_pre_order: targetStatus === "pre-order" ? 1 : 0,
             is_preorder: targetStatus === "pre-order",
             image_url: formData.imageSrc,
             genres: formData.genres,

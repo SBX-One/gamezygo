@@ -243,6 +243,7 @@ export default function AdminEditProductPage() {
           payload.append("price", String(cleanPrice));
           payload.append("steam_url", formData.storeUrl || "");
           payload.append("status", targetStatus);
+          payload.append("is_pre_order", formData.isPreOrder ? "1" : "0");
           payload.append("is_preorder", formData.isPreOrder ? "1" : "0");
           if (!formData.isPreOrder) {
             if (formData.accountUsername) {
@@ -274,6 +275,7 @@ export default function AdminEditProductPage() {
               price: cleanPrice,
               steam_url: formData.storeUrl,
               status: targetStatus,
+              is_pre_order: formData.isPreOrder ? 1 : 0,
               is_preorder: formData.isPreOrder,
               image_url: formData.imageSrc,
               genres: formData.genres,
@@ -375,6 +377,7 @@ export default function AdminEditProductPage() {
         payload.append("price", String(cleanPrice));
         payload.append("steam_url", formData.storeUrl || "");
         payload.append("status", targetStatus);
+        payload.append("is_pre_order", formData.isPreOrder ? "1" : "0");
         payload.append("is_preorder", formData.isPreOrder ? "1" : "0");
         if (!formData.isPreOrder) {
           if (formData.accountUsername) {
@@ -421,6 +424,7 @@ export default function AdminEditProductPage() {
             price: cleanPrice,
             steam_url: formData.storeUrl,
             status: targetStatus,
+            is_pre_order: formData.isPreOrder ? 1 : 0,
             is_preorder: formData.isPreOrder,
             image_url: formData.imageSrc,
             genres: formData.genres,

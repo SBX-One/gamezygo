@@ -249,7 +249,7 @@ export default function GameStoreDetailPage() {
   const apiProduct = productApiRes?.data;
 
   // Cart store integration
-  const { addItem, toggleCart, isInCart, clearOrderDetails } = useCartStore();
+  const { addItem, isInCart, clearOrderDetails } = useCartStore();
   const { isGameOwned } = useOwnedGames();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const authUser = useAuthStore((s) => s.user);
@@ -758,7 +758,7 @@ export default function GameStoreDetailPage() {
               onClick={() => {
                 if (isAlreadyInCart) {
                   showToast(`"${gameTitle}" sudah ada di keranjang belanja Anda!`, "warning");
-                  setTimeout(() => toggleCart(true), 300);
+                  setTimeout(() => router.push("/cart"), 300);
                   return;
                 }
 
@@ -906,7 +906,7 @@ export default function GameStoreDetailPage() {
             `/login?mode=signup&redirect=${encodeURIComponent(router.asPath)}`
           )
         }
-        onCartClick={() => toggleCart()}
+        onCartClick={() => router.push("/cart")}
         contentClassName="p-0"
       >
         <div className="w-full max-w-full min-w-0 px-4 sm:px-6 md:px-8 lg:px-20 flex flex-col gap-8 sm:gap-12 lg:gap-11xl py-6 sm:py-10 lg:py-16">

@@ -98,8 +98,8 @@ export default function BlogDetailPage() {
         category: apiBlog.category?.name || "Gaming",
         date: formatDate(apiBlog.published_at),
         fullDate: formatDate(apiBlog.published_at),
-        bannerSrc: apiBlog.banner_file_url,
-        imageSrc: apiBlog.banner_file_url,
+        bannerSrc: resolveImageUrl(apiBlog.banner_file_url),
+        imageSrc: resolveImageUrl(apiBlog.banner_file_url),
         description: stripHtmlTags(apiBlog.sort_description),
         content: apiBlog.content,
         author: apiBlog.author?.name || "Admin",
@@ -121,7 +121,7 @@ export default function BlogDetailPage() {
       return blogsListRes.data.slice(0, 4).map((b) => ({
         id: b.slug || String(b.id),
         title: b.title,
-        imageSrc: b.banner_file_url,
+        imageSrc: resolveImageUrl(b.banner_file_url),
         date: formatDate(b.published_at),
         category: b.category?.name || "Gaming",
         description: b.sort_description,
@@ -192,17 +192,27 @@ export default function BlogDetailPage() {
             </div>
 
             {/* B. HERO BANNER COVER IMAGE */}
-            <div className="w-full aspect-21/9 sm:aspect-3/1 max-h-110 rounded-lg sm:rounded-lg overflow-hidden bg-deep-blue-900 shrink-0 relative">
-              <Image
-                src={blog.bannerSrc || blog.imageSrc || "https://images.unsplash.com/photo-1542751371-adc38448a05e?auto=format&fit=crop&w=1600&q=85"}
-                alt={blog.title}
-                fill
-                priority
-                sizes="(max-width: 1280px) 100vw, 1280px"
-                className="object-cover"
-              />
-              <div className="absolute inset-0 bg-linear-to-t from-deep-blue-950/40 via-transparent to-transparent pointer-events-none" />
-            </div>
+            {(() => {
+              const resolvedBannerSrc =
+                blog.bannerSrc ||
+                blog.imageSrc ||
+                "https://images.unsplash.com/photo-1542751371-adc38448a05e?auto=format&fit=crop&w=1600&q=85";
+              const isExternalBanner = /^https?:\/\//i.test(resolvedBannerSrc);
+              return (
+                <div className="w-full aspect-21/9 sm:aspect-3/1 max-h-110 rounded-lg sm:rounded-lg overflow-hidden bg-deep-blue-900 shrink-0 relative">
+                  <Image
+                    src={resolvedBannerSrc}
+                    alt={blog.title}
+                    fill
+                    priority
+                    unoptimized={isExternalBanner}
+                    sizes="(max-width: 1280px) 100vw, 1280px"
+                    className="object-cover"
+                  />
+                  <div className="absolute inset-0 bg-linear-to-t from-deep-blue-950/40 via-transparent to-transparent pointer-events-none" />
+                </div>
+              );
+            })()}
 
             {/* C. TITLE & METADATA + INTRO PARAGRAPHS (2 Columns) */}
             <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start mt-10 sm:mt-12 border-l-gradient-primary pb-6 pl-4 sm:pl-6 my-2">

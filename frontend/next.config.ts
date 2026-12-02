@@ -101,19 +101,22 @@ const nextConfig: NextConfig = {
     ];
   },
   async rewrites() {
-    const backendUrl =
+    const rawBackendUrl =
       process.env.BACKEND_INTERNAL_URL ||
       process.env.NEXT_PUBLIC_API_URL ||
       "http://localhost:8000";
+    const backendOrigin = rawBackendUrl
+      .replace(/\/api\/v1\/?$/i, "")
+      .replace(/\/+$/, "");
 
     return [
       {
         source: "/api/v1/:path*",
-        destination: `${backendUrl}/api/v1/:path*`,
+        destination: `${backendOrigin}/api/v1/:path*`,
       },
       {
         source: "/storage/:path*",
-        destination: `${backendUrl}/storage/:path*`,
+        destination: `${backendOrigin}/storage/:path*`,
       },
     ];
   },

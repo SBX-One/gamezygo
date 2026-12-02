@@ -232,26 +232,42 @@ export default function ProfilePage() {
     const items: TransactionGame[] = [];
 
     if (userOrdersRes?.data && userOrdersRes.data.length > 0) {
+      const paidStatuses = new Set(["paid", "settled", "settlement", "completed", "success"]);
       userOrdersRes.data.forEach((order) => {
+        const orderStatus = String(order.status || "").toLowerCase();
+        const isPaidOrder = paidStatuses.has(orderStatus);
+
         if (order.order_items && order.order_items.length > 0) {
           order.order_items.forEach((item, idx) => {
             const rawPrice = Number(item.price || order.total_price || 0);
+            const earnedPoints = isPaidOrder ? Math.floor(rawPrice / 5000) : 0;
             items.push({
               id: `trans-${order.id}-${item.id || idx}`,
               title: item.product?.name || (order.order_number ? `Order #${order.order_number}` : "-"),
               imageSrc: item.product?.thumbnail || "",
               price: rawPrice > 0 ? formatRupiah(rawPrice) : "-",
-              points: rawPrice > 0 ? `+${Math.max(1, Math.floor(rawPrice / 10000))} pts` : "-",
+              points:
+                earnedPoints > 0
+                  ? `+${earnedPoints} pts`
+                  : orderStatus === "pending"
+                  ? "Pending"
+                  : "-",
             });
           });
         } else {
           const rawPrice = Number(order.total_price || 0);
+          const earnedPoints = isPaidOrder ? Math.floor(rawPrice / 5000) : 0;
           items.push({
             id: `trans-order-${order.id}`,
             title: order.order_number ? `Pesanan #${order.order_number}` : "-",
             imageSrc: "",
             price: rawPrice > 0 ? formatRupiah(rawPrice) : "-",
-            points: rawPrice > 0 ? `+${Math.max(1, Math.floor(rawPrice / 10000))} pts` : "-",
+            points:
+              earnedPoints > 0
+                ? `+${earnedPoints} pts`
+                : orderStatus === "pending"
+                ? "Pending"
+                : "-",
           });
         }
       });

@@ -1195,15 +1195,40 @@ export default function ProfilePage() {
                     <input
                       ref={avatarFileInputRef}
                       type="file"
-                      accept="image/*"
+                      accept="image/jpeg,image/png,image/webp,image/gif"
                       className="hidden"
                       onChange={(e) => {
                         const file = e.target.files?.[0];
-                        if (file) {
-                          setSelectedAvatarFile(file);
-                          const objectUrl = URL.createObjectURL(file);
-                          setAvatarPreviewUrl(objectUrl);
+                        if (!file) return;
+                        const allowedMimes = [
+                          "image/jpeg",
+                          "image/png",
+                          "image/webp",
+                          "image/gif",
+                        ];
+                        if (!allowedMimes.includes(file.type)) {
+                          setToast({
+                            title: "Format Tidak Didukung",
+                            description:
+                              "Gunakan gambar JPG, PNG, WEBP, atau GIF.",
+                            variant: "error",
+                          });
+                          e.target.value = "";
+                          return;
                         }
+                        if (file.size > 5 * 1024 * 1024) {
+                          setToast({
+                            title: "Ukuran Terlalu Besar",
+                            description: "Ukuran gambar maksimal 5 MB.",
+                            variant: "error",
+                          });
+                          e.target.value = "";
+                          return;
+                        }
+                        setModalAvatarError(false);
+                        setSelectedAvatarFile(file);
+                        const objectUrl = URL.createObjectURL(file);
+                        setAvatarPreviewUrl(objectUrl);
                       }}
                     />
                     <div className="flex items-center gap-2 flex-wrap">

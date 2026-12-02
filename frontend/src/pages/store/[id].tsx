@@ -26,6 +26,7 @@ import { useCartStore } from "@/stores/use-cart-store";
 import { useWishlistStore } from "@/stores/use-wishlist-store";
 import { useOwnedGames } from "@/hooks/use-library";
 import { useProductDetail } from "@/hooks/use-products";
+import { isPubliclyVisibleProduct } from "@/services/products.service";
 import { useAddToCart } from "@/hooks/use-cart";
 import { useAddToWishlist, useRemoveFromWishlist } from "@/hooks/use-wishlist";
 import { useAuthStore } from "@/stores/use-auth-store";
@@ -245,8 +246,16 @@ export default function GameStoreDetailPage() {
   const slug = typeof id === "string" ? id : "";
 
   // API Data Hook
-  const { data: productApiRes, isLoading: isProductLoading } = useProductDetail(slug);
+  const {
+    data: productApiRes,
+    isLoading: isProductLoading,
+    isError: isProductError,
+  } = useProductDetail(slug);
   const apiProduct = productApiRes?.data;
+  const isProductUnavailable =
+    !isProductLoading &&
+    (isProductError ||
+      (Boolean(apiProduct) && !isPubliclyVisibleProduct(apiProduct)));
 
   // Cart store integration
   const { addItem, isInCart, clearOrderDetails } = useCartStore();
@@ -562,6 +571,11 @@ export default function GameStoreDetailPage() {
 
   // Buy Now Handler
   const handleBuyNow = () => {
+    if (isProductUnavailable) {
+      showToast("Produk ini sedang tidak tersedia (di-delist/diarsipkan).", "error");
+      return;
+    }
+
     if (isOwned) {
       showToast("Anda sudah memiliki game ini di Library Anda!", "warning");
       return;
@@ -739,6 +753,21 @@ export default function GameStoreDetailPage() {
               className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
             >
               Buka di Library
+            </Button>
+          </div>
+        ) : isProductUnavailable ? (
+          <div className="flex flex-col gap-2.5 w-full">
+            <div className="w-full py-3 px-4 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 text-body-xs font-medium text-center">
+              Produk ini sedang tidak tersedia (di-delist atau diarsipkan) dan tidak dapat dibeli.
+            </div>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="w-full py-3"
+              onClick={() => router.push("/store")}
+            >
+              Jelajahi Game Lainnya
             </Button>
           </div>
         ) : (

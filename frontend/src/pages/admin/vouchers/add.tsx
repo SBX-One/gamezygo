@@ -174,7 +174,9 @@ export default function AdminAddVoucherPage() {
           minPurchaseAmount: minPurchase > 0 ? formatCurrencyVal(minPurchase) : "IDR 0",
           maxUsage: slot > 0 ? String(slot) : "Unlimited",
           limitPerUser: usageLimitUser > 0 ? String(usageLimitUser) : "Unlimited",
-          applicableToSubs: v.applies_to === "all",
+          onlyForBundle: v.applies_to === "subscription",
+          applicableToBundle: v.applies_to === "all" || v.applies_to === "subscription",
+          applicableToSubs: v.applies_to === "all" || v.applies_to === "subscription",
           startDate: formatIsoToDdMmYyyy(v.started_at) || prev.startDate,
           endDate: formatIsoToDdMmYyyy(v.expired_at) || prev.endDate,
           targetGames: mappedGames,
@@ -300,7 +302,11 @@ export default function AdminAddVoucherPage() {
             started_at: startIso,
             expired_at: endIso,
             is_active: !isDraft,
-            applies_to: formData.applicableToSubs ? "all" : "one_time",
+            applies_to: formData.onlyForBundle
+              ? "subscription"
+              : formData.applicableToSubs
+              ? "all"
+              : "one_time",
             product_scope: productScope,
             target_type: targetType,
             product_ids: productIds,
@@ -339,7 +345,11 @@ export default function AdminAddVoucherPage() {
         expired_at: endIso,
         is_active: !isDraft,
         status: isDraft ? "draft" : "active",
-        applies_to: formData.applicableToSubs ? "all" : "one_time",
+        applies_to: formData.onlyForBundle
+          ? "subscription"
+          : formData.applicableToSubs
+          ? "all"
+          : "one_time",
         product_scope: productScope,
         target_type: targetType,
         target_games: formData.targetGames,

@@ -297,10 +297,10 @@ export function useAdminRevenue(params: AdminRevenueQueryParams = { period: "tod
   };
 }
 
-export function useAdminProductRevenue(slug: string) {
+export function useAdminProductRevenue(slug: string, period?: string) {
   return useQuery({
-    queryKey: ADMIN_REVENUE_KEYS.product(slug),
-    queryFn: () => adminRevenueService.getProductRevenue(slug),
+    queryKey: [...ADMIN_REVENUE_KEYS.product(slug), period ?? "this_week"],
+    queryFn: () => adminRevenueService.getProductRevenue(slug, period),
     enabled: Boolean(slug),
     staleTime: 60 * 1000,
   });

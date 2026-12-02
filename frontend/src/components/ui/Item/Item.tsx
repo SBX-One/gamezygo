@@ -33,6 +33,7 @@ export function Item({
   imageSrc,
   imageAlt,
   discount,
+  isPreOrder = false,
   originalPrice,
   price,
   onBuyNow,
@@ -72,13 +73,16 @@ export function Item({
 
       {/* 2. KANAN: Content area (Pojok kiri atas: Judul & Pill, Pojok bawah kanan: Harga & Tombol) */}
       <div className="flex flex-col justify-between flex-1 min-w-0 self-stretch gap-2 py-3">
-        {/* Pojok Kiri Atas: Judul & Pill Diskon */}
-        <div className="flex flex-col items-start gap-1.5 self-start">
+        {/* Pojok Kiri Atas: Judul & Badge Pre-Order */}
+        <div className="flex items-center flex-wrap gap-2 self-start">
           <h3 className="text-body-md font-semibold text-gray-50 ">
             {title}
           </h3>
-
-       
+          {isPreOrder && (
+            <Pill variant="warning" size="xs" className="px-2.5 py-0.5">
+              Pre-Order
+            </Pill>
+          )}
         </div>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 w-full">
 

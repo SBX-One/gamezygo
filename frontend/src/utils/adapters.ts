@@ -69,6 +69,13 @@ export function mapProductToCardItem(
   const numPrice = Number(p.price ?? 0);
   const numDiscount = Number(p.discount ?? 0);
   const hasDiscount = numDiscount > 0 && finalPrice < numPrice;
+  const rawStatus = typeof p.status === "string" ? p.status.toLowerCase() : "";
+  const isPreOrder = Boolean(
+    p.is_pre_order ||
+      p.is_preorder ||
+      rawStatus === "pre-order" ||
+      rawStatus === "pre_order"
+  );
 
   return {
     id: String(p.id ?? "1"),
@@ -81,6 +88,7 @@ export function mapProductToCardItem(
     numericPrice: finalPrice,
     discount: hasDiscount ? formatDiscount(numDiscount) : "",
     platform: platform || "Steam",
+    ...(isPreOrder ? { state: "pre-order" as const } : {}),
   };
 }
 

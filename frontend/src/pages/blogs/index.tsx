@@ -12,6 +12,7 @@ import {
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
 import { StoreLayout } from "@/components/layout";
 import { FluentWifiFilledIcon } from "@/components/shared/Error500View";
+import { resolveImageUrl } from "@/utils/image-url";
 
 // Icon for 500 Server Error
 const WifiOffIcon = (props: React.SVGProps<SVGSVGElement>) => (
@@ -253,7 +254,7 @@ export default function BlogsPage() {
         id: String(b.id),
         title: b.title,
         slug: b.slug,
-        imageSrc: b.banner_file_url,
+        imageSrc: resolveImageUrl(b.banner_file_url),
         description: b.sort_description,
         category: b.category?.name || "Gaming",
         date: formatDate(b.published_at),

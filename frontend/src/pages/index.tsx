@@ -634,7 +634,7 @@ export default function LandingPage() {
             })
           : "TERBARU",
         excerpt: b.sort_description,
-        cover_image_url: b.banner_file_url,
+        cover_image_url: resolveImageUrl(b.banner_file_url),
       }));
     }
     return [

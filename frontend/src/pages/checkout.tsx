@@ -9,6 +9,7 @@ import { Button, ListRowSkeleton, Skeleton, Toast } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { formatRupiah } from "@/utils/formatters";
 import { useCart, CART_KEYS } from "@/hooks/use-cart";
+import { useUserProfile } from "@/hooks/use-profile";
 import { clearCartApi } from "@/services/cart.service";
 import {
   useCreateOrder,
@@ -103,6 +104,20 @@ export default function CheckoutPage() {
   // Auth state
   const authUser = useAuthStore((s) => s.user);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const setUser = useAuthStore((s) => s.setUser);
+  const { data: userProfileRes } = useUserProfile();
+
+  const liveAccountStatus = String(
+    userProfileRes?.data?.status || authUser?.status || "active"
+  ).toLowerCase();
+  const isAccountSuspended = liveAccountStatus === "suspended";
+
+  React.useEffect(() => {
+    const serverStatus = userProfileRes?.data?.status;
+    if (serverStatus && authUser && authUser.status !== serverStatus) {
+      setUser({ ...authUser, status: serverStatus });
+    }
+  }, [userProfileRes?.data?.status, authUser, setUser]);
 
   // Zustand state
   const clearCart = useCartStore((s: CartStore) => s.clearCart);
@@ -640,6 +655,15 @@ export default function CheckoutPage() {
     if (!isAuthenticated) {
       showToast("error", "Login Diperlukan", "Silakan login terlebih dahulu untuk melakukan pembayaran.");
       router.push("/login?redirect=/checkout");
+      return;
+    }
+
+    if (isAccountSuspended) {
+      showToast(
+        "error",
+        "Akun Ditangguhkan (Suspended)",
+        "Akun Anda sedang ditangguhkan sehingga tidak dapat melakukan checkout atau pembayaran. Silakan hubungi tim support."
+      );
       return;
     }
 
@@ -1448,6 +1472,15 @@ export default function CheckoutPage() {
                 </span>
               </div>
 
+              {isAccountSuspended && (
+                <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-body-xs text-amber-200 leading-relaxed">
+                  <span className="font-semibold text-amber-100 block mb-0.5">
+                    Akun Ditangguhkan (Suspended)
+                  </span>
+                  Akun Anda sedang ditangguhkan dan tidak dapat melakukan transaksi checkout atau pembayaran. Silakan hubungi tim support Gamezygo.
+                </div>
+              )}
+
               {/* PAY BUTTON */}
               <Button
                 type="button"
@@ -1455,6 +1488,7 @@ export default function CheckoutPage() {
                 size="md"
                 onClick={handlePay}
                 disabled={
+                  isAccountSuspended ||
                   isSnapLoading ||
                   createOrderMutation.isPending ||
                   createPaymentMutation.isPending ||
@@ -1463,13 +1497,15 @@ export default function CheckoutPage() {
                 className="w-full flex items-center justify-center gap-2 py-3.5 "
               >
                 <span>
-                  {isSnapLoading
+                  {isAccountSuspended
+                    ? "Akun Suspended — Pembayaran Diblokir"
+                    : isSnapLoading
                     ? "Membuka Midtrans Snap..."
                     : createOrderMutation.isPending || createPaymentMutation.isPending
                     ? "Menyiapkan Transaksi..."
                     : `Bayar ${formatRupiah(totalBelanja)}`}
                 </span>
-                <ArrowRightIcon className="w-4 h-4 text-white" />
+                {!isAccountSuspended && <ArrowRightIcon className="w-4 h-4 text-white" />}
               </Button>
             </div>
           </div>

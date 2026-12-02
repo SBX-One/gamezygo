@@ -434,6 +434,7 @@ export interface UserProfileResponse {
   email: string;
   avatar_url?: string;
   role?: "customer" | "admin" | string;
+  status?: "active" | "suspended" | "banned" | string;
   joined_date?: string;
   phone?: string | null;
   total_transactions?: number;

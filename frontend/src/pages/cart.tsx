@@ -65,6 +65,7 @@ export interface CartItemData {
   originalPrice: number;
   originalPriceFormatted: string;
   price: number;
+  isPreOrder?: boolean;
 }
 
 const formatCurrency = (amount: number): string => {
@@ -122,15 +123,29 @@ export default function CartPage() {
             const nameMatch = ownedGameIds.has(item.name.toLowerCase().trim());
             return !idMatch && !nameMatch;
           })
-          .map((item) => ({
-            id: String(item.id),
-            title: item.name,
-            imageSrc: item.thumbnail || "",
-            discount: formatDiscount(item.discount),
-            originalPrice: item.price,
-            originalPriceFormatted: formatRupiah(item.price),
-            price: item.discount_price > 0 ? item.discount_price : item.price,
-          }));
+          .map((item) => {
+            const raw = item as unknown as {
+              is_pre_order?: boolean | number;
+              is_preorder?: boolean | number;
+              status?: string;
+            };
+            const isPreOrder = Boolean(
+              raw.is_pre_order ||
+                raw.is_preorder ||
+                raw.status?.toLowerCase() === "pre-order" ||
+                raw.status?.toLowerCase() === "pre_order"
+            );
+            return {
+              id: String(item.id),
+              title: item.name,
+              imageSrc: item.thumbnail || "",
+              discount: formatDiscount(item.discount),
+              originalPrice: item.price,
+              originalPriceFormatted: formatRupiah(item.price),
+              price: item.discount_price > 0 ? item.discount_price : item.price,
+              isPreOrder,
+            };
+          });
       }
       // While API is loading for authenticated user, do NOT flash stale local storage items
       if (isCartApiLoading) {
@@ -145,15 +160,29 @@ export default function CartPage() {
         const nameMatch = ownedGameIds.has((item.product?.title || "").toLowerCase().trim());
         return !idMatch && !nameMatch;
       })
-      .map((item) => ({
-        id: String(item.productId),
-        title: item.product?.title || "Game",
-        imageSrc: item.product?.imageSrc || item.product?.cover_image_url || "",
-        discount: item.product?.discount || "",
-        originalPrice: item.product?.originalPrice || item.product?.price || 0,
-        originalPriceFormatted: formatRupiah(item.product?.originalPrice || item.product?.price || 0),
-        price: item.product?.price || 0,
-      }));
+      .map((item) => {
+        const raw = (item.product || {}) as unknown as {
+          isPreOrder?: boolean;
+          is_pre_order?: boolean | number;
+          status?: string;
+        };
+        const isPreOrder = Boolean(
+          raw.isPreOrder ||
+            raw.is_pre_order ||
+            raw.status?.toLowerCase() === "pre-order" ||
+            raw.status?.toLowerCase() === "pre_order"
+        );
+        return {
+          id: String(item.productId),
+          title: item.product?.title || "Game",
+          imageSrc: item.product?.imageSrc || item.product?.cover_image_url || "",
+          discount: item.product?.discount || "",
+          originalPrice: item.product?.originalPrice || item.product?.price || 0,
+          originalPriceFormatted: formatRupiah(item.product?.originalPrice || item.product?.price || 0),
+          price: item.product?.price || 0,
+          isPreOrder,
+        };
+      });
   }, [isAuthenticated, cartApiRes, isCartApiLoading, storeCartItems, ownedGameIds, isCartItemAvailable]);
 
   // Auto-prune de-listed, archived, or unavailable items from cart & notify user (BUG-014 / BUG-072)
@@ -453,6 +482,7 @@ export default function CartPage() {
                     title={item.title}
                     imageSrc={item.imageSrc}
                     discount={item.discount}
+                    isPreOrder={item.isPreOrder}
                     originalPrice={item.originalPriceFormatted}
                     price={formatCurrency(item.price)}
                     onBuyNow={() => handleBuyNow(item)}

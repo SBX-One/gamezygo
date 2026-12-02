@@ -11,6 +11,8 @@ export interface ItemProps extends Omit<React.HTMLAttributes<HTMLDivElement>, "t
   imageAlt?: string;
   /** Badge / teks diskon (misal: '-30%') */
   discount?: React.ReactNode;
+  /** Apakah item berstatus Pre-Order */
+  isPreOrder?: boolean;
   /** Harga asli yang dicoret (misal: 'Rp 439.000,00') */
   originalPrice?: React.ReactNode;
   /** Harga final / harga beli (misal: 'Rp 219.500') */

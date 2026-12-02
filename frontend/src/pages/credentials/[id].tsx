@@ -758,9 +758,16 @@ export default function GameCredentialPage() {
             <div className="flex flex-col gap-6">
               <div className="flex flex-col gap-8xl pb-12 border-b-gradient-secondary">
                 <div className="grid gap-8">
-                  <div className="flex items-center gap-2 text-sm text-gray-300 font-medium">
-                    <SteamIcon className="w-4 h-4 text-white" />
-                    <span className="text-white">Steam</span>
+                  <div className="flex items-center gap-2.5 flex-wrap text-sm text-gray-300 font-medium">
+                    <div className="flex items-center gap-2">
+                      <SteamIcon className="w-4 h-4 text-white" />
+                      <span className="text-white">Steam</span>
+                    </div>
+                    {isPreorder && (
+                      <Pill variant="warning" size="xs" className="px-2.5 py-1">
+                        Pre-Order
+                      </Pill>
+                    )}
                   </div>
 
                   {/* Title */}

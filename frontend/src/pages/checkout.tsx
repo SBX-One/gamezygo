@@ -5,7 +5,7 @@ import { useRouter } from "next/router";
 import axios from "axios";
 import { useQueryClient } from "@tanstack/react-query";
 import { StoreLayout } from "@/components/layout";
-import { Button, ListRowSkeleton, Skeleton, Toast } from "@/components/ui";
+import { Button, ListRowSkeleton, Pill, Skeleton, Toast } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { formatRupiah } from "@/utils/formatters";
 import { useCart, CART_KEYS } from "@/hooks/use-cart";
@@ -89,6 +89,7 @@ export interface CheckoutItem {
   title: string;
   imageSrc: string;
   price: number;
+  isPreOrder?: boolean;
 }
 
 export interface PaymentMethod {
@@ -303,13 +304,27 @@ export default function CheckoutPage() {
     }
     if (isAuthenticated) {
       if (cartApiRes?.data?.items && cartApiRes.data.items.length > 0) {
-        return cartApiRes.data.items.map((item: CartProductItem) => ({
-          id: String(item.id),
-          productId: item.id,
-          title: item.name,
-          imageSrc: item.thumbnail || "",
-          price: item.discount_price > 0 ? item.discount_price : item.price,
-        }));
+        return cartApiRes.data.items.map((item: CartProductItem) => {
+          const raw = item as unknown as {
+            is_pre_order?: boolean | number;
+            is_preorder?: boolean | number;
+            status?: string;
+          };
+          const isPreOrder = Boolean(
+            raw.is_pre_order ||
+              raw.is_preorder ||
+              raw.status?.toLowerCase() === "pre-order" ||
+              raw.status?.toLowerCase() === "pre_order"
+          );
+          return {
+            id: String(item.id),
+            productId: item.id,
+            title: item.name,
+            imageSrc: item.thumbnail || "",
+            price: item.discount_price > 0 ? item.discount_price : item.price,
+            isPreOrder,
+          };
+        });
       }
       return [];
     }
@@ -1354,9 +1369,16 @@ export default function CheckoutPage() {
 
                     {/* Title & Price */}
                     <div className="flex flex-col items-start justify-center gap-3 min-w-0">
-                      <h3 className="text-body-md font-semibold text-gray-50 leading-snug">
-                        {item.title}
-                      </h3>
+                      <div className="flex items-center flex-wrap gap-2">
+                        <h3 className="text-body-md font-semibold text-gray-50 leading-snug">
+                          {item.title}
+                        </h3>
+                        {item.isPreOrder && (
+                          <Pill variant="warning" size="xs" className="px-2 py-0.5">
+                            Pre-Order
+                          </Pill>
+                        )}
+                      </div>
                       <span className="text-body-sm text-gray-400 font-normal">
                         {formatRupiah(item.price)}
                       </span>

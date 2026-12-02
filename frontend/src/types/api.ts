@@ -66,6 +66,9 @@ export interface ProductListItem {
   price: number;
   discount_price: number;
   discount: number;
+  status?: string;
+  is_pre_order?: boolean | number;
+  is_preorder?: boolean | number;
   categories: ProductCategory[];
 }
 
@@ -79,6 +82,8 @@ export interface ProductDetailItem {
   thumbnail?: string;
   steam_url: string;
   status: string;
+  is_pre_order?: boolean | number;
+  is_preorder?: boolean | number;
   rating: number;
   categories?: ProductCategory[];
   product_genre_categories?: ProductCategory[];

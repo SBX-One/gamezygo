@@ -124,6 +124,11 @@ const nextConfig: NextConfig = {
         destination: "/bundle",
         permanent: true,
       },
+      {
+        source: "/reviews",
+        destination: "/review",
+        permanent: true,
+      },
     ];
   },
 };

@@ -1,4 +1,5 @@
 import { useQuery, useInfiniteQuery } from "@tanstack/react-query";
+import { useAuthStore } from "@/stores/use-auth-store";
 import {
   fetchSubscriptionPlans,
   fetchUserSubscription,
@@ -29,10 +30,14 @@ export function useSubscriptionPlans() {
 /**
  * Hook to fetch user's active subscription
  */
-export function useUserSubscription() {
+export function useUserSubscription(options?: { enabled?: boolean }) {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+
   return useQuery({
     queryKey: SUBSCRIPTION_KEYS.active(),
     queryFn: () => fetchUserSubscription(),
+    enabled: isAuthenticated && (options?.enabled ?? true),
+    retry: false,
   });
 }
 

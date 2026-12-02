@@ -1039,8 +1039,12 @@ export default function BundlePage() {
         launcher: item.product_launcher_category?.name || "Steam",
       }));
     }
+    // Never fall back to fake mock slugs for logged-in subscribers (BUG-086)
+    if (isLoggedIn) {
+      return [];
+    }
     return BUNDLE_GAMES;
-  }, [subsProductsList]);
+  }, [subsProductsList, isLoggedIn]);
 
   const filteredGames: BundleGame[] = React.useMemo(() => {
     let list = [...bundleGames];

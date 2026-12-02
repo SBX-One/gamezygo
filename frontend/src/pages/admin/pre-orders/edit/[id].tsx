@@ -19,8 +19,10 @@ import {
 import { AdminConfirmSaveModal } from "@/features/admin/components/catalog";
 import {
   useAdminProductDetail,
+  useAdminCatalogFilters,
   useUpdateProduct,
 } from "@/hooks/use-admin-catalog";
+import { useAdminCategories } from "@/hooks/use-admin-categories";
 import { toast } from "@/stores/use-toast-store";
 
 const ChevronRightIcon = (props: React.SVGProps<SVGSVGElement>) => (
@@ -55,6 +57,41 @@ export default function AdminPreOrderEditProductPage() {
   const { data: serverProduct, isLoading: isFetchingProduct } =
     useAdminProductDetail(productId);
   const updateProductMutation = useUpdateProduct();
+  const { data: filterMeta } = useAdminCatalogFilters();
+  const { data: adminCategoriesData } = useAdminCategories();
+
+  const resolveCategoryIds = (genresList: string[]): number[] => {
+    const dynamicMap = new Map<string, number>();
+    (adminCategoriesData?.productCategories ?? []).forEach((group) => {
+      const gId = Number(group.id);
+      if (!Number.isNaN(gId) && gId > 0) {
+        dynamicMap.set(group.title.trim().toLowerCase(), gId);
+      }
+      (group.subCategories ?? []).forEach((sub) => {
+        const sId = Number(sub.id);
+        if (!Number.isNaN(sId) && sId > 0) {
+          dynamicMap.set(sub.name.trim().toLowerCase(), sId);
+        }
+      });
+    });
+
+    return Array.from(
+      new Set(
+        (genresList || [])
+          .map((g) => {
+            const lower = g.trim().toLowerCase();
+            const match = filterMeta?.categories?.find(
+              (c: { id: number; name?: string }) =>
+                c.name?.trim().toLowerCase() === lower
+            );
+            if (match?.id) return Number(match.id);
+            const dynId = dynamicMap.get(lower);
+            return dynId ?? null;
+          })
+          .filter((cid): cid is number => cid !== null)
+      )
+    );
+  };
 
   // Populate form with real database data
   React.useEffect(() => {
@@ -199,6 +236,8 @@ export default function AdminPreOrderEditProductPage() {
         const instructionId = isDbId ? Number(rawTemplateId) : undefined;
         const instructionTitle = formData.selectedTemplate?.title || undefined;
 
+        const categoryIds = resolveCategoryIds(formData.genres || []);
+
         if (formData.imageFile) {
           const payload = new FormData();
           payload.append("name", formData.name.trim());
@@ -215,6 +254,7 @@ export default function AdminPreOrderEditProductPage() {
           }
           payload.append("thumbnail", formData.imageFile);
           formData.genres.forEach((g) => payload.append("genres[]", g));
+          categoryIds.forEach((cid) => payload.append("category_ids[]", String(cid)));
           payload.append("specifications", JSON.stringify(specifications));
           payload.append("promotion_section", promoSection);
           if (instructionId) {
@@ -236,6 +276,7 @@ export default function AdminPreOrderEditProductPage() {
               is_preorder: formData.isPreOrder,
               image_url: formData.imageSrc,
               genres: formData.genres,
+              category_ids: categoryIds,
               game_account: {
                 username: formData.accountUsername,
                 password: formData.accountPassword,
@@ -309,6 +350,8 @@ export default function AdminPreOrderEditProductPage() {
     const instructionId = isDbId ? Number(rawTemplateId) : undefined;
     const instructionTitle = formData.selectedTemplate?.title || undefined;
 
+    const categoryIds = resolveCategoryIds(formData.genres || []);
+
     try {
       if (formData.imageFile) {
         const payload = new FormData();
@@ -330,6 +373,9 @@ export default function AdminPreOrderEditProductPage() {
 
         formData.genres.forEach((genre) => {
           payload.append("genres[]", genre);
+        });
+        categoryIds.forEach((cid) => {
+          payload.append("category_ids[]", String(cid));
         });
 
         payload.append("specifications", JSON.stringify(specifications));
@@ -357,6 +403,7 @@ export default function AdminPreOrderEditProductPage() {
             is_preorder: targetStatus === "pre-order",
             image_url: formData.imageSrc,
             genres: formData.genres,
+            category_ids: categoryIds,
             ...(isContinueToList
               ? {
                   game_account: {

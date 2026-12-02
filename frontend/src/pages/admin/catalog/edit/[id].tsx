@@ -27,6 +27,7 @@ import {
   useAdminCatalogFilters,
 } from "@/hooks/use-admin-catalog";
 import { useAdminSections } from "@/hooks/use-admin-sections";
+import { useAdminCategories } from "@/hooks/use-admin-categories";
 import { toast } from "@/stores/use-toast-store";
 
 const ChevronRightIcon = (props: React.SVGProps<SVGSVGElement>) => (
@@ -67,6 +68,41 @@ export default function AdminEditProductPage() {
   const toggleStatusMutation = useToggleProductStatus();
   const { data: filterMeta } = useAdminCatalogFilters();
   const { data: serverSections } = useAdminSections();
+  const { data: adminCategoriesData } = useAdminCategories();
+
+  // Resolve category IDs from both cached filterMeta and live admin categories/sub-categories (BUG-083)
+  const resolveCategoryIds = (genresList: string[]): number[] => {
+    const dynamicMap = new Map<string, number>();
+    (adminCategoriesData?.productCategories ?? []).forEach((group) => {
+      const gId = Number(group.id);
+      if (!Number.isNaN(gId) && gId > 0) {
+        dynamicMap.set(group.title.trim().toLowerCase(), gId);
+      }
+      (group.subCategories ?? []).forEach((sub) => {
+        const sId = Number(sub.id);
+        if (!Number.isNaN(sId) && sId > 0) {
+          dynamicMap.set(sub.name.trim().toLowerCase(), sId);
+        }
+      });
+    });
+
+    return Array.from(
+      new Set(
+        (genresList || [])
+          .map((g) => {
+            const lower = g.trim().toLowerCase();
+            const match = filterMeta?.categories?.find(
+              (c: { id: number; name?: string }) =>
+                c.name?.trim().toLowerCase() === lower
+            );
+            if (match?.id) return Number(match.id);
+            const dynId = dynamicMap.get(lower);
+            return dynId ?? null;
+          })
+          .filter((cid): cid is number => cid !== null)
+      )
+    );
+  };
 
   // Populate form with real database data
   React.useEffect(() => {
@@ -213,15 +249,8 @@ export default function AdminEditProductPage() {
         const instructionId = isDbId ? Number(rawTemplateId) : undefined;
         const instructionTitle = formData.selectedTemplate?.title || undefined;
 
-        // Resolve category IDs from genre names
-        const categoryIds = (formData.genres || [])
-          .map((g) => {
-            const match = filterMeta?.categories?.find(
-              (c: { id: number; name?: string }) => c.name?.toLowerCase() === g.toLowerCase()
-            );
-            return match ? match.id : null;
-          })
-          .filter((id): id is number => id !== null);
+        // Resolve category IDs from genre names & custom categories
+        const categoryIds = resolveCategoryIds(formData.genres || []);
 
         // Resolve launcher ID
         const launcherMatch = (filterMeta as { launcher?: Array<{ id: number; name?: string }> })?.launcher?.find(
@@ -279,7 +308,7 @@ export default function AdminEditProductPage() {
               is_preorder: formData.isPreOrder,
               image_url: formData.imageSrc,
               genres: formData.genres,
-              category_ids: categoryIds.length ? categoryIds : undefined,
+              category_ids: categoryIds,
               launcher_ids: launcherId ? [launcherId] : undefined,
               promotion_section_id: promoSectionId,
               ...(formData.isPreOrder
@@ -346,15 +375,8 @@ export default function AdminEditProductPage() {
     const instructionId = isDbId ? Number(rawTemplateId) : undefined;
     const instructionTitle = formData.selectedTemplate?.title || undefined;
 
-    // Resolve category IDs from genre names
-    const categoryIds = (formData.genres || [])
-      .map((g) => {
-        const match = filterMeta?.categories?.find(
-          (c: { id: number; name?: string }) => c.name?.toLowerCase() === g.toLowerCase()
-        );
-        return match ? match.id : null;
-      })
-      .filter((id): id is number => id !== null);
+    // Resolve category IDs from genre names & custom categories
+    const categoryIds = resolveCategoryIds(formData.genres || []);
 
     // Resolve launcher ID
     const launcherMatch = (filterMeta as { launcher?: Array<{ id: number; name?: string }> })?.launcher?.find(
@@ -428,7 +450,7 @@ export default function AdminEditProductPage() {
             is_preorder: formData.isPreOrder,
             image_url: formData.imageSrc,
             genres: formData.genres,
-            category_ids: categoryIds.length ? categoryIds : undefined,
+            category_ids: categoryIds,
             launcher_ids: launcherId ? [launcherId] : undefined,
             promotion_section_id: promoSectionId,
             ...(formData.isPreOrder

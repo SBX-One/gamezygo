@@ -96,9 +96,17 @@ export default function AuthCallbackPage() {
         }, 600);
       } catch (err) {
         console.error("Auth callback error:", err);
-        setErrorMessage("Gagal memuat profil pengguna dari Google.");
+        const serverMsg =
+          (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+          (err instanceof Error ? err.message : "");
+        const isBanned = /\bbanned\b|ter-ban/i.test(serverMsg);
+        setErrorMessage(
+          isBanned
+            ? "Akun Anda telah ter-ban. Silakan hubungi tim support."
+            : serverMsg || "Gagal memuat profil pengguna dari Google."
+        );
         setTimeout(() => {
-          router.replace("/login");
+          router.replace(isBanned ? "/login?banned=1" : "/login");
         }, 2500);
       }
     };

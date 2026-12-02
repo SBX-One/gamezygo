@@ -605,10 +605,12 @@ export default function LoginPage() {
 
                 router.replace(destination);
               } catch (err) {
-                const msg =
-                  err instanceof Error
-                    ? err.message
-                    : "Gagal memproses autentikasi Google.";
+                const rawMsg =
+                  (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+                  (err instanceof Error ? err.message : "");
+                const msg = /\bbanned\b|ter-ban/i.test(rawMsg)
+                  ? "Akun Anda telah ter-ban. Silakan hubungi tim support."
+                  : rawMsg || "Gagal memproses autentikasi Google.";
                 showToast(msg, "error");
                 setIsSubmitting(false);
               }

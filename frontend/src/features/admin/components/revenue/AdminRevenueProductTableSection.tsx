@@ -209,9 +209,28 @@ export function AdminRevenueProductTableSection({
                     {item.date}
                   </AdminTableCell>
                   <AdminTableCell>
-                    <AdminBadge variant={item.status === "pending" ? "pending" : "success"}>
-                      {item.status === "pending" ? "Pending" : "Completed"}
-                    </AdminBadge>
+                    {(() => {
+                      const statusMap: Record<
+                        RevenueProductItem["status"],
+                        { variant: "pending" | "success" | "danger" | "neutral"; label: string }
+                      > = {
+                        "pre-order": { variant: "pending", label: "PO" },
+                        listing: { variant: "success", label: "Listed" },
+                        completed: { variant: "success", label: "Listed" },
+                        draft: { variant: "neutral", label: "Draft" },
+                        archived: { variant: "danger", label: "Archived" },
+                        pending: { variant: "pending", label: "Pending" },
+                      };
+                      const badge = statusMap[item.status] ?? {
+                        variant: "success" as const,
+                        label: "Listed",
+                      };
+                      return (
+                        <AdminBadge variant={badge.variant}>
+                          {badge.label}
+                        </AdminBadge>
+                      );
+                    })()}
                   </AdminTableCell>
                   <AdminTableCell className="pr-6 text-center">
                     <div

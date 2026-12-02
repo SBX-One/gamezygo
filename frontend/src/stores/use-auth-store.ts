@@ -130,6 +130,7 @@ export const useAuthStore = create<AuthStore>()(
                     name: apiUser.name || credentials.email.split("@")[0],
                     email: apiUser.email || credentials.email,
                     role: apiUser.role === "admin" ? "admin" : "customer",
+                    status: apiUser.status || "active",
                     avatarUrl: apiUser.avatar_url || MOCK_USER.avatarUrl,
                     phone: apiUser.phone || null,
                   }
@@ -243,6 +244,7 @@ export const useAuthStore = create<AuthStore>()(
                   name: apiUser.name || "Pengguna Google",
                   email: apiUser.email || "",
                   role: isAdminAccount ? "admin" : "customer",
+                  status: apiUser.status || "active",
                   avatarUrl: resolvedAvatar,
                   phone: apiUser.phone || null,
                 }
@@ -314,6 +316,7 @@ export const useAuthStore = create<AuthStore>()(
                     name: apiUser.name || payload.name,
                     email: apiUser.email || payload.email,
                     role: apiUser.role === "admin" ? "admin" : "customer",
+                    status: apiUser.status || "active",
                     avatarUrl: apiUser.avatar_url || MOCK_USER.avatarUrl,
                     phone: apiUser.phone || null,
                   }

@@ -6,6 +6,7 @@ export interface User {
   email: string;
   name: string;
   role: "admin" | "customer" | "user" | "guest";
+  status?: "active" | "suspended" | "banned" | string;
   avatarUrl?: string;
   joinedDate?: string;
   phone?: string | null;

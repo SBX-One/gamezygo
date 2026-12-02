@@ -177,9 +177,17 @@ export const useAuthStore = create<AuthStore>()(
               }
 
               if (axios.isAxiosError(userErr) && userErr.response) {
-                const msg =
-                  (userErr.response.data as { message?: string })?.message ||
-                  "Email atau kata sandi tidak sesuai.";
+                const errData = (userErr.response.data || {}) as {
+                  code?: string;
+                  message?: string;
+                };
+                const rawMsg = errData.message || "";
+                const isBanned =
+                  errData.code === "ACCOUNT_BANNED" ||
+                  /\bbanned\b|ter-ban/i.test(rawMsg);
+                const msg = isBanned
+                  ? "Akun Anda telah ter-ban. Silakan hubungi tim support."
+                  : rawMsg || "Email atau kata sandi tidak sesuai.";
                 throw new Error(msg);
               }
               throw userErr;
@@ -286,13 +294,29 @@ export const useAuthStore = create<AuthStore>()(
               });
             }
           } catch (err) {
-            const message =
-              err instanceof Error ? err.message : "Gagal login dengan Google";
+            let message = "Gagal login dengan Google";
+            if (axios.isAxiosError(err) && err.response) {
+              const errData = (err.response.data || {}) as {
+                code?: string;
+                message?: string;
+              };
+              const rawMsg = errData.message || "";
+              const isBanned =
+                errData.code === "ACCOUNT_BANNED" ||
+                /\bbanned\b|ter-ban/i.test(rawMsg);
+              message = isBanned
+                ? "Akun Anda telah ter-ban. Silakan hubungi tim support."
+                : rawMsg || message;
+            } else if (err instanceof Error && err.message) {
+              message = /\bbanned\b|ter-ban/i.test(err.message)
+                ? "Akun Anda telah ter-ban. Silakan hubungi tim support."
+                : err.message;
+            }
             set({
               error: message,
               isLoading: false,
             });
-            throw err;
+            throw new Error(message);
           }
         },
 

@@ -257,11 +257,14 @@ export default function LandingPage() {
   );
 
   // Opening sequence completion state and section-by-section scroll animations
-  const [isOpeningComplete, setIsOpeningComplete] = React.useState(false);
+  // Opt-in via ?intro so cold loads are not blocked by the 3s full-screen curtain
+  const shouldShowIntro = router.isReady && router.query.intro !== undefined;
+  const [isIntroDismissed, setIsIntroDismissed] = React.useState(false);
+  const isOpeningComplete = !shouldShowIntro || isIntroDismissed;
   useLandingAnimations({ enabled: isOpeningComplete });
 
   const handleOpeningComplete = React.useCallback(() => {
-    setIsOpeningComplete(true);
+    setIsIntroDismissed(true);
   }, []);
 
   // Toast State
@@ -687,8 +690,10 @@ export default function LandingPage() {
 
   return (
     <>
-      {/* Cinematic Opening Sequence */}
-      <CinematicLoader onComplete={handleOpeningComplete} />
+      {/* Cinematic Opening Sequence (opt-in via ?intro) */}
+      {shouldShowIntro && !isIntroDismissed && (
+        <CinematicLoader onComplete={handleOpeningComplete} />
+      )}
 
       <Head>
         <title>Gamezygo — Platform Koleksi Akun Game Original & Instan Terlengkap</title>

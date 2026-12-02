@@ -64,11 +64,12 @@ export function useProductDetail(slug: string, options?: { enabled?: boolean }) 
 /**
  * Hook to fetch product filter metadata (categories, launchers, price range, sort options)
  */
-export function useProductFilters() {
+export function useProductFilters(options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: PRODUCT_KEYS.filters(),
     queryFn: () => fetchProductFilters(),
     staleTime: 5 * 60 * 1000, // 5 minutes cache
+    enabled: options?.enabled ?? true,
   });
 }
 

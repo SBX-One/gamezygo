@@ -90,8 +90,8 @@ export function StoreLayout({
     toggleFilterModal,
   } = useUiStore();
 
-  // Dynamic Filters from Guest API
-  const { data: filtersData } = useProductFilters();
+  // Dynamic Filters from Guest API (lazy-loaded only when filter modal opens)
+  const { data: filtersData } = useProductFilters({ enabled: isFilterModalOpen });
   const filterCategories = filtersData?.data?.categories?.map((c) => c.name);
   const filterLaunchers = filtersData?.data?.launcher?.map((l) => l.name);
   const filterSortOptions = filtersData?.data?.sort_options?.map((s) => s.label);

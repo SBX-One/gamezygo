@@ -21,7 +21,9 @@ import {
 import productsData from "@/json/products.json";
 import { OWNED_LIBRARY_GAMES } from "@/pages/library";
 import { useGameCredentials, useUserLibrary } from "@/hooks/use-library";
+import { useUserSubscription } from "@/hooks/use-subscriptions";
 import { useProductDetail } from "@/hooks/use-products";
+import { useAuthStore } from "@/stores/use-auth-store";
 import { formatRupiah } from "@/utils/formatters";
 import { InstructionContentRenderer } from "@/components/shared/InstructionContentRenderer";
 
@@ -360,14 +362,18 @@ export default function GameCredentialPage() {
     return "-";
   }, [apiProduct, libraryGame, effectiveSteamData, matchedStaticProduct]);
 
-  // Pre-order detection: If game is in Library, it is already owned & delivered!
+  // Pre-order detection: respect API is_pre_order / status even when game is already in Library (BUG-052)
   const isPreorder = React.useMemo(() => {
-    if (libraryGame) return false;
     if (router.query.preorder === "true" || router.query.state === "pre-order")
       return true;
     if (router.query.preorder === "false") return false;
+    const rawApi = apiProduct as { is_pre_order?: boolean; status?: string } | undefined;
+    const rawLib = libraryGame as { is_pre_order?: boolean; status?: string } | null;
     return Boolean(
-      apiProduct?.status === "pre-order" ||
+      rawApi?.is_pre_order ||
+        rawApi?.status === "pre-order" ||
+        rawLib?.is_pre_order ||
+        rawLib?.status === "pre-order" ||
         matchedStaticProduct?.isPreorder ||
         matchedStaticProduct?.state === "pre-order"
     );
@@ -510,30 +516,60 @@ export default function GameCredentialPage() {
     return DEFAULT_EMPTY_SPECS;
   }, [apiProduct, libraryGame, effectiveSteamData]);
 
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const { data: userSubRes, isLoading: isSubLoading } = useUserSubscription();
+  const hasActiveSubscription = Boolean(
+    userSubRes?.data && String(userSubRes.data.status || "").toLowerCase() === "active"
+  );
+
   // Fetch real credentials from API (GET /api/v1/user/products/:slug/credentials)
   const {
     data: credentialsRes,
     isLoading: isCredsLoading,
+    isFetching: isCredsFetching,
     isError: isCredsError,
     error: credsError,
+    refetch: refetchCredentials,
   } = useGameCredentials(productSlug);
 
-  // Strict ownership verification to protect against IDOR (BUG-002)
-  const isOwnershipVerified = Boolean(
-    libraryGame || (credentialsRes?.data && credentialsRes.data.username)
+  // Strict ownership verification to protect against IDOR (BUG-002 / BUG-052 / BUG-086)
+  const hasCredentialsData = Boolean(credentialsRes?.data?.username);
+  const isOwnedOrSubscribed = Boolean(
+    libraryGame || hasCredentialsData || hasActiveSubscription
   );
 
-  const credsStatus = (credsError as { response?: { status?: number } } | null)?.response?.status;
+  const credsStatus =
+    (credsError as { response?: { status?: number }; status?: number } | null)?.response?.status ??
+    (credsError as { status?: number } | null)?.status;
+
+  const isCheckingAccess =
+    !router.isReady ||
+    (isAuthenticated && (isCredsLoading || isLibraryLoading || isSubLoading));
+
+  const isUnauthorizedStatus = credsStatus === 401 || credsStatus === 403;
+
+  // Owned/subscribed, but backend returned 404/400 because credentials aren't attached yet (not 403!)
+  const isCredentialsUnavailable =
+    !isCheckingAccess &&
+    isAuthenticated &&
+    !isUnauthorizedStatus &&
+    !isPreorder &&
+    !hasCredentialsData &&
+    isOwnedOrSubscribed &&
+    (credsStatus === 404 || credsStatus === 400 || isCredsError);
+
   const isAccessDenied =
-    !isCredsLoading &&
-    !isLibraryLoading &&
-    (credsStatus === 403 || credsStatus === 401 || credsStatus === 404 || isCredsError || !isOwnershipVerified);
+    !isCheckingAccess &&
+    !isCredentialsUnavailable &&
+    (!isAuthenticated ||
+      isUnauthorizedStatus ||
+      (!isOwnedOrSubscribed && !isPreorder));
 
   // Strictly only expose credentials if ownership is verified
-  const accountUsername = isOwnershipVerified
+  const accountUsername = isOwnedOrSubscribed
     ? credentialsRes?.data?.username || ""
     : "";
-  const accountPassword = isOwnershipVerified
+  const accountPassword = isOwnedOrSubscribed
     ? credentialsRes?.data?.password || ""
     : "";
 
@@ -807,6 +843,41 @@ export default function GameCredentialPage() {
                     </Button>
                   </div>
                 </div>
+              ) : isCredentialsUnavailable ? (
+                <div className="mt-5 w-full rounded-2xl bg-deep-blue-900/90 border border-amber-500/30 p-6 sm:p-8 flex flex-col items-center text-center gap-4 shadow-xl backdrop-blur-md">
+                  <div className="w-14 h-14 rounded-full bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 mb-1">
+                    <LockIcon className="w-7 h-7 text-amber-400" />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <h3 className="text-h4 font-bold text-white">
+                      Kredensial Sedang Disiapkan
+                    </h3>
+                    <p className="text-body-sm text-gray-400 leading-relaxed">
+                      Game <span className="text-white font-semibold">{gameTitle}</span> sudah terdaftar di akses akun Anda, namun kredensial akun untuk produk ini belum tersedia dari admin. Silakan coba muat ulang atau hubungi admin.
+                    </p>
+                  </div>
+                  <div className="flex flex-col sm:flex-row items-center gap-3 w-full mt-2">
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      className="w-full sm:flex-1 py-3"
+                      disabled={isCredsFetching}
+                      onClick={() => void refetchCredentials()}
+                    >
+                      {isCredsFetching ? "Memuat..." : "Coba Lagi"}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      className="w-full sm:flex-1 py-3"
+                      onClick={() => router.push("/library")}
+                    >
+                      Ke Perpustakaan
+                    </Button>
+                  </div>
+                </div>
               ) : (
                 <CredentialRevealer
                   gameTitle={gameTitle}
@@ -814,7 +885,7 @@ export default function GameCredentialPage() {
                   password={accountPassword}
                   accessToken={credentialsRes?.data?.access_token}
                   isPreorder={isPreorder}
-                  isLoading={(isCredsLoading || isLibraryLoading) && !credentialsRes}
+                  isLoading={isCheckingAccess || ((isCredsLoading || isLibraryLoading) && !credentialsRes)}
                   onCopySuccess={(field) => {
                     setToastMessage(`${field} berhasil disalin ke clipboard!`);
                     setTimeout(() => setToastMessage(null), 3000);

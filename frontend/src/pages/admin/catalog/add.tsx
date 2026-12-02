@@ -196,6 +196,7 @@ export default function AdminAddProductPage() {
       status: status,
       steam_url: formData.storeUrl,
       image_url: formData.imageSrc,
+      thumbnail: formData.imageSrc,
       genres: formData.genres,
       category_ids: categoryIds,
       launcher_ids: launcherId ? [launcherId] : undefined,

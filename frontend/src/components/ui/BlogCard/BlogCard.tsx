@@ -37,6 +37,8 @@ export function BlogCard({
           <img
             src={imageSrc}
             alt={imageAlt || "Cover artikel"}
+            loading="lazy"
+            decoding="async"
             onError={(e) => {
               const target = e.currentTarget;
               target.onerror = null;

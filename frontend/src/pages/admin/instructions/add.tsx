@@ -88,12 +88,14 @@ export default function AdminAddNewInstructionPage() {
 
   // Toast notification state
   const [toastMessage, setToastMessage] = React.useState<string | null>(null);
+  const [toastVariant, setToastVariant] = React.useState<"success" | "error">("success");
 
-  const showToast = (msg: string) => {
+  const showToast = (msg: string, variant: "success" | "error" = "success") => {
+    setToastVariant(variant);
     setToastMessage(msg);
     setTimeout(() => {
       setToastMessage(null);
-    }, 2800);
+    }, 3500);
   };
 
   const handleBlocksChange = (newBlocks: ArticleEditorBlock[]) => {
@@ -300,8 +302,12 @@ export default function AdminAddNewInstructionPage() {
           router.push(getReturnUrlWithTemplate(targetId));
         }, 500);
       }
-    } catch {
-      showToast("Gagal menyimpan instruksi ke server.");
+    } catch (err: unknown) {
+      const serverMsg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        (err instanceof Error ? err.message : null) ||
+        "Gagal menyimpan instruksi ke server.";
+      showToast(serverMsg, "error");
     }
   };
 
@@ -384,8 +390,18 @@ export default function AdminAddNewInstructionPage() {
       >
         {/* Toast Alert */}
         {toastMessage && (
-          <div className="fixed top-20 right-8 z-50 flex items-center gap-2.5 px-4 py-2.5 rounded-lg bg-deep-blue-900 border border-emerald-500/40 text-emerald-300 text-label-xs sm:text-sm font-medium shadow-none animate-in fade-in slide-in-from-top-2 duration-150">
-            <CheckCircleIcon className="w-4 h-4 text-emerald-400" />
+          <div
+            className={`fixed top-20 right-8 z-50 flex items-center gap-2.5 px-4 py-2.5 rounded-lg bg-deep-blue-900 border text-label-xs sm:text-sm font-medium shadow-none animate-in fade-in slide-in-from-top-2 duration-150 ${
+              toastVariant === "error"
+                ? "border-rose-500/40 text-rose-300"
+                : "border-emerald-500/40 text-emerald-300"
+            }`}
+          >
+            <CheckCircleIcon
+              className={`w-4 h-4 ${
+                toastVariant === "error" ? "text-rose-400" : "text-emerald-400"
+              }`}
+            />
             <span>{toastMessage}</span>
           </div>
         )}

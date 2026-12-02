@@ -277,7 +277,8 @@ export default function AdminEditInstructionPage() {
       return;
     }
 
-    const htmlContent = serializeArticleBlocksToHtml(blocks);
+    const htmlContent =
+      serializeArticleBlocksToHtml(blocks).trim() || `<p>${title.trim()}</p>`;
 
     try {
       await updateMutation.mutateAsync({
@@ -300,8 +301,12 @@ export default function AdminEditInstructionPage() {
           router.push("/admin/instructions");
         }, 500);
       }
-    } catch {
-      toast.error("Gagal menyimpan perubahan instruksi.");
+    } catch (err: unknown) {
+      const serverMsg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        (err instanceof Error ? err.message : null) ||
+        "Gagal menyimpan perubahan instruksi.";
+      toast.error(serverMsg);
     }
   };
 

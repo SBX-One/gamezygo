@@ -20,7 +20,7 @@ import {
 import { subscribePaymentSSE, fetchPaymentStatus } from "@/services/orders.service";
 import { useCartStore, type CartStore } from "@/stores/use-cart-store";
 import type { CartProductItem } from "@/types/api";
-import { useMidtransSnap, createSnapToken } from "@/features/checkout";
+import { useMidtransSnap } from "@/features/checkout";
 import { useAuthStore } from "@/stores/use-auth-store";
 import { toast } from "@/stores/use-toast-store";
 
@@ -216,23 +216,29 @@ export default function CheckoutPage() {
         if (stored) {
           const parsed = JSON.parse(stored);
           if (Array.isArray(parsed) && parsed.length > 0) {
-            loadedItems = parsed.map((item: Record<string, unknown>, idx: number) => ({
-              id: String(item.id || item.productId || `item-${idx}`),
-              productId: Number(item.productId || item.id) || idx + 1,
-              subscriptionPlanId: item.subscriptionPlanId
-                ? Number(item.subscriptionPlanId)
-                : undefined,
-              itemType:
-                item.itemType === "subscription" ||
-                String(item.id || "").startsWith("sub-")
-                  ? "subscription"
-                  : "product",
-              title: String(item.title || item.name || "Game"),
-              imageSrc: String(
-                item.imageSrc || item.cover_image_url || item.thumbnail || ""
-              ),
-              price: Number(item.price) || 0,
-            }));
+            loadedItems = parsed.map((item: Record<string, unknown>, idx: number) => {
+              const parsedProductId = Number(item.productId ?? item.id);
+              return {
+                id: String(item.id || item.productId || `item-${idx}`),
+                productId:
+                  Number.isInteger(parsedProductId) && parsedProductId > 0
+                    ? parsedProductId
+                    : undefined,
+                subscriptionPlanId: item.subscriptionPlanId
+                  ? Number(item.subscriptionPlanId)
+                  : undefined,
+                itemType:
+                  item.itemType === "subscription" ||
+                  String(item.id || "").startsWith("sub-")
+                    ? "subscription"
+                    : "product",
+                title: String(item.title || item.name || "Game"),
+                imageSrc: String(
+                  item.imageSrc || item.cover_image_url || item.thumbnail || ""
+                ),
+                price: Number(item.price) || 0,
+              };
+            });
           }
         }
       } catch {
@@ -293,13 +299,19 @@ export default function CheckoutPage() {
       return [];
     }
     if (storeCartItems && storeCartItems.length > 0) {
-      return storeCartItems.map((item, idx) => ({
-        id: String(item.productId || `item-${idx}`),
-        productId: Number(item.productId) || (idx + 1),
-        title: item.product?.title || "Game",
-        imageSrc: item.product?.imageSrc || item.product?.cover_image_url || "",
-        price: Number(item.product?.price) || 0,
-      }));
+      return storeCartItems.map((item, idx) => {
+        const parsedProductId = Number(item.productId);
+        return {
+          id: String(item.productId || `item-${idx}`),
+          productId:
+            Number.isInteger(parsedProductId) && parsedProductId > 0
+              ? parsedProductId
+              : undefined,
+          title: item.product?.title || "Game",
+          imageSrc: item.product?.imageSrc || item.product?.cover_image_url || "",
+          price: Number(item.product?.price) || 0,
+        };
+      });
     }
     return [];
   }, [isDirectMode, pendingOrderIdQuery, sessionItems, isAuthenticated, cartApiRes, storeCartItems]);
@@ -488,6 +500,11 @@ export default function CheckoutPage() {
           : firstItem.productId || firstItem.id
       );
 
+      if (!isMultiItemCart && (!Number.isInteger(numericId) || numericId <= 0)) {
+        setVoucherError("ID produk tidak valid. Silakan ulangi checkout dari halaman game.");
+        return;
+      }
+
       try {
         const orderRes = await createOrderMutation.mutateAsync(
           isMultiItemCart
@@ -497,12 +514,11 @@ export default function CheckoutPage() {
             : isSubscription
             ? {
                 item_type: "subscription",
-                subscription_plan_id:
-                  !isNaN(numericId) && numericId > 0 ? numericId : 1,
+                subscription_plan_id: numericId,
               }
             : {
                 item_type: "product",
-                product_id: !isNaN(numericId) && numericId > 0 ? numericId : 1,
+                product_id: numericId,
               }
         );
 
@@ -686,7 +702,12 @@ export default function CheckoutPage() {
           });
         }
       } catch (cartOrderErr) {
-        console.warn("Backend cart order creation error:", cartOrderErr);
+        const errMsg = axios.isAxiosError(cartOrderErr)
+          ? (cartOrderErr.response?.data as { message?: string })?.message ||
+            "Gagal membuat pesanan keranjang."
+          : "Gagal membuat pesanan keranjang.";
+        showToast("error", "Checkout Ditolak", errMsg);
+        return;
       }
     } else {
       // Single item or direct mode: create order per item
@@ -696,9 +717,17 @@ export default function CheckoutPage() {
         const rawProdId = Number(
           isSubscription
             ? item.subscriptionPlanId || item.productId || String(item.id).replace(/\D/g, "")
-            : item.productId || item.id
+            : item.productId ?? item.id
         );
-        const prodId = !isNaN(rawProdId) && rawProdId > 0 ? rawProdId : 1;
+        if (!Number.isInteger(rawProdId) || rawProdId <= 0) {
+          showToast(
+            "error",
+            "Data Produk Tidak Valid",
+            "ID produk tidak ditemukan. Silakan ulangi checkout dari halaman detail game."
+          );
+          return;
+        }
+        const prodId = rawProdId;
 
         try {
           const orderRes = await createOrderMutation.mutateAsync(
@@ -750,7 +779,12 @@ export default function CheckoutPage() {
                 }
               }
             } catch (payErr) {
-              console.warn("Backend createPayment fallback:", payErr);
+              const errMsg = axios.isAxiosError(payErr)
+                ? (payErr.response?.data as { message?: string })?.message ||
+                  "Gagal memproses pembayaran di server."
+                : "Gagal memproses pembayaran di server.";
+              showToast("error", "Pembayaran Gagal", errMsg);
+              return;
             }
 
             createdOrdersList.push({
@@ -761,7 +795,12 @@ export default function CheckoutPage() {
             });
           }
         } catch (orderErr) {
-          console.warn("Backend order creation error:", orderErr);
+          const errMsg = axios.isAxiosError(orderErr)
+            ? (orderErr.response?.data as { message?: string })?.message ||
+              "Gagal membuat pesanan di server."
+            : "Gagal membuat pesanan di server.";
+          showToast("error", "Checkout Ditolak", errMsg);
+          return;
         }
       }
 
@@ -781,26 +820,31 @@ export default function CheckoutPage() {
       }
     }
 
-    // Trigger Payment
+    // Trigger Payment (strictly requires a real persisted backend order & payment token)
     if (selectedPayment === "midtrans") {
+      if (!targetOrderId) {
+        showToast(
+          "error",
+          "Pesanan Tidak Ditemukan",
+          "Gagal mencatat pesanan di server. Silakan coba lagi."
+        );
+        return;
+      }
+
       try {
         setIsSnapLoading(true);
-        const orderNumber =
-          targetOrderNumber ||
-          activeOrderNumber ||
-          `GZG-${Date.now().toString().slice(-6)}`;
 
         showToast(
           "success",
           "Menyiapkan Transaksi",
-          "Menghubungkan ke Midtrans Sandbox Gateway..."
+          "Menghubungkan ke Midtrans Payment Gateway..."
         );
 
         let snapToken = primarySnapToken;
         let gatewayRef = primaryGatewayRef;
 
-        // Attempt 1: Call Laravel backend payment endpoint to link primary order if not already obtained
-        if (targetOrderId && !snapToken) {
+        // Call Laravel backend payment endpoint to link primary order if not already obtained
+        if (!snapToken) {
           try {
             const paymentRes = await createPaymentMutation.mutateAsync({
               orderId: targetOrderId,
@@ -824,27 +868,22 @@ export default function CheckoutPage() {
               }
             }
           } catch (payErr) {
-            console.warn("Backend createPayment fallback:", payErr);
+            const errMsg = axios.isAxiosError(payErr)
+              ? (payErr.response?.data as { message?: string })?.message ||
+                "Gagal membuat sesi pembayaran di server."
+              : "Gagal membuat sesi pembayaran di server.";
+            showToast("error", "Pembayaran Ditolak", errMsg);
+            return;
           }
         }
 
-        // Attempt 2: Next.js API /api/midtrans/token with orderNumber & customer info
         if (!snapToken) {
-          const snapData = await createSnapToken({
-            order_id: orderNumber,
-            gross_amount: totalBelanja,
-            items: checkoutItems.map((item) => ({
-              id: item.productId || item.id,
-              name: item.title,
-              price: item.price,
-              quantity: 1,
-            })),
-            customer_details: {
-              first_name: authUser?.name || "Customer",
-              email: authUser?.email || "customer@gamezygo.com",
-            },
-          });
-          snapToken = snapData.token;
+          showToast(
+            "error",
+            "Token Pembayaran Tidak Tersedia",
+            "Server tidak mengembalikan Snap token. Silakan coba lagi beberapa saat."
+          );
+          return;
         }
 
         if (snapToken) {

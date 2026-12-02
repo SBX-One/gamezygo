@@ -554,7 +554,7 @@ export default function GameStoreDetailPage() {
     : (matchedProduct as { discount?: string })?.discount || "";
 
   const currentProdId = String(
-    (matchedProduct as { id?: string | number } | null)?.id || id || appId
+    apiProduct?.id || (matchedProduct as { id?: string | number } | null)?.id || id || appId
   );
   const isOwned = isGameOwned(currentProdId, gameTitle, String(id));
   const isAlreadyInCart = isInCart(currentProdId, gameTitle);
@@ -567,7 +567,13 @@ export default function GameStoreDetailPage() {
       return;
     }
 
-    const prodId = currentProdId;
+    const numericProductId = Number(apiProduct?.id ?? currentProdId);
+    if (isProductLoading || !Number.isInteger(numericProductId) || numericProductId <= 0) {
+      showToast("Data produk belum siap. Silakan tunggu sebentar atau muat ulang halaman.", "warning");
+      return;
+    }
+
+    const prodId = String(numericProductId);
     const numericPrice = apiProduct?.price_discount || apiProduct?.price || 0;
     const numericOrigPrice = apiProduct?.price || numericPrice;
     const steamCover = appId ? `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${appId}/hero_capsule.jpg` : undefined;
@@ -585,9 +591,8 @@ export default function GameStoreDetailPage() {
 
     if (!isAlreadyInCart) {
       addItem(prodId, 1, productPayload);
-      const numericId = apiProduct?.id || Number(prodId);
-      if (isAuthenticated && !isNaN(numericId) && numericId > 0) {
-        addToCartMutation.mutate(numericId);
+      if (isAuthenticated) {
+        addToCartMutation.mutate(numericProductId);
       }
     }
 
@@ -601,7 +606,7 @@ export default function GameStoreDetailPage() {
           JSON.stringify([
             {
               id: prodId,
-              productId: Number(prodId) || 1,
+              productId: numericProductId,
               title: gameTitle,
               imageSrc: coverImg,
               price: numericPrice,
@@ -740,6 +745,7 @@ export default function GameStoreDetailPage() {
           <div className="flex gap-2.5 sm:gap-3 w-full">
             <Button
               onClick={handleBuyNow}
+              disabled={isProductLoading && !apiProduct}
               size="sm"
               className="flex-1 py-3"
             >

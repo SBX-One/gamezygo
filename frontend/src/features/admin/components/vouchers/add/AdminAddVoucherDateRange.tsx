@@ -264,7 +264,12 @@ export function AdminAddVoucherDateRange({
           <div className="flex items-center gap-3">
             <AdminSwitch
               checked={formData.onlyForBundle ?? false}
-              onChange={(checked) => onChange({ onlyForBundle: checked })}
+              onChange={(checked) =>
+                onChange({
+                  onlyForBundle: checked,
+                  ...(checked ? { applicableToBundle: true, applicableToSubs: true } : {}),
+                })
+              }
               ariaLabel="Only for Bundle"
             />
             <span className="text-sm font-medium text-white">
@@ -279,6 +284,7 @@ export function AdminAddVoucherDateRange({
                 onChange({
                   applicableToBundle: checked,
                   applicableToSubs: checked,
+                  ...(!checked ? { onlyForBundle: false } : {}),
                 })
               }
               ariaLabel="Applicable to Bundle"

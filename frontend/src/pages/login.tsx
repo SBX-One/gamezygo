@@ -335,7 +335,7 @@ const SpinnerIcon = ({ className, ...props }: React.SVGProps<SVGSVGElement>) => 
 
 export default function LoginPage() {
   const router = useRouter();
-  const { tab, redirect } = router.query;
+  const { tab, redirect, banned } = router.query;
 
   // Global Auth Store
   const login = useAuthStore((s) => s.login);
@@ -357,9 +357,9 @@ export default function LoginPage() {
   // Submitting State
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
-  // If already authenticated, redirect automatically
+  // If already authenticated (and not banned), redirect automatically
   React.useEffect(() => {
-    if (isAuthenticated && !isSubmitting) {
+    if (isAuthenticated && !isSubmitting && String(user?.status || "").toLowerCase() !== "banned") {
       if (role === "admin" || user?.role === "admin") {
         const destination =
           typeof redirect === "string" && redirect.startsWith("/admin")
@@ -388,6 +388,16 @@ export default function LoginPage() {
       setToast(null);
     }, 4000);
   };
+
+  // Notify user if redirected here due to banned account (BUG-067)
+  React.useEffect(() => {
+    if (!router.isReady || banned !== "1") return;
+    const timer = setTimeout(() => {
+      showToast("Akun Anda telah ter-ban. Silakan hubungi tim support.", "error");
+    }, 0);
+    router.replace("/login", undefined, { shallow: true });
+    return () => clearTimeout(timer);
+  }, [router.isReady, banned, router]);
 
   // Admin Form Fields
   const [adminUsername, setAdminUsername] = React.useState("");

@@ -126,9 +126,32 @@ export function AdminRecentTransactionsSection({
                   {tx.date}
                 </AdminTableCell>
                 <AdminTableCell className="pr-6">
-                  <AdminBadge variant={tx.status === "pending" ? "pending" : "success"}>
-                    {tx.status === "pending" ? "Pending" : "Completed"}
-                  </AdminBadge>
+                  {(() => {
+                    const normalizedStatus = String(tx.status || "").toLowerCase();
+                    if (normalizedStatus === "pending") {
+                      return <AdminBadge variant="pending">Pending</AdminBadge>;
+                    }
+                    if (
+                      normalizedStatus === "failed" ||
+                      normalizedStatus === "canceled" ||
+                      normalizedStatus === "cancelled" ||
+                      normalizedStatus === "expired"
+                    ) {
+                      return (
+                        <AdminBadge variant="danger">
+                          {normalizedStatus === "expired"
+                            ? "Expired"
+                            : normalizedStatus === "failed"
+                            ? "Failed"
+                            : "Canceled"}
+                        </AdminBadge>
+                      );
+                    }
+                    if (normalizedStatus === "refunded") {
+                      return <AdminBadge variant="neutral">Refunded</AdminBadge>;
+                    }
+                    return <AdminBadge variant="success">Completed</AdminBadge>;
+                  })()}
                 </AdminTableCell>
               </AdminTableRow>
             ))

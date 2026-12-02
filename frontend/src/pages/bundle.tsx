@@ -636,6 +636,49 @@ export default function BundlePage() {
     }
   }, [userSubRes]);
 
+  // Dynamic Active Subscription Summary from API (BUG-074)
+  const activeSubData = userSubRes?.data || null;
+  const activeSubPlanName =
+    activeSubData?.subscription_plan?.name || "Paket Aktif";
+  const activeSubDays =
+    activeSubData?.subscription_plan?.duration_days ??
+    activeSubData?.subscription_plan?.duration;
+  const activeSubPrice =
+    typeof activeSubData?.subscription_plan?.price === "number"
+      ? formatRupiah(activeSubData.subscription_plan.price)
+      : "-";
+  const activeSubPeriod = activeSubDays
+    ? activeSubDays % 30 === 0
+      ? `/ ${activeSubDays / 30} Bulan`
+      : `/ ${activeSubDays} Hari`
+    : "/ Bulan";
+  const activeSubRemainingDays = (() => {
+    if (!activeSubData?.expires_at) return null;
+    const expiryTs = new Date(activeSubData.expires_at).getTime();
+    if (Number.isNaN(expiryTs)) return null;
+    return Math.max(0, Math.ceil((expiryTs - Date.now()) / (1000 * 60 * 60 * 24)));
+  })();
+  const activeSubExpiryInfo =
+    activeSubRemainingDays !== null
+      ? `Berakhir dalam ${activeSubRemainingDays} hari`
+      : "Langganan Aktif";
+  const activeSubDateRange = (() => {
+    const fmt = (iso?: string) => {
+      if (!iso) return null;
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return null;
+      const dd = String(d.getDate()).padStart(2, "0");
+      const mm = String(d.getMonth() + 1).padStart(2, "0");
+      const yyyy = d.getFullYear();
+      return `${dd}/${mm}/${yyyy}`;
+    };
+    const start = fmt(activeSubData?.started_at);
+    const end = fmt(activeSubData?.expires_at);
+    if (start && end) return `${start} - ${end}`;
+    if (end) return `Aktif hingga ${end}`;
+    return "-";
+  })();
+
   // Dynamic Pricing Plans from API or fallback
   const pricingPlans = React.useMemo(() => {
     if (subscriptionPlansRes?.data && subscriptionPlansRes.data.length > 0) {
@@ -1368,18 +1411,17 @@ export default function BundlePage() {
               {/* TOP: ACTIVE SUBSCRIPTION STATUS CARD */}
               <PricingCard
                 type="paid"
-                title="Paket 2"
-                price="IDR 200,000"
-                period="/ Month"
-                expiryInfo="Berakhir dalam 30 hari"
-                dateRangeInfo="22/07/2026 - 22/08/2026"
+                title={activeSubPlanName}
+                price={activeSubPrice}
+                period={activeSubPeriod}
+                expiryInfo={activeSubExpiryInfo}
+                dateRangeInfo={activeSubDateRange}
                 actionText="Perbarui Sekarang"
                 onActionClick={() => setIsSubsModalOpen(true)}
                 secondaryActionText="Hubungi Admin"
                 onSecondaryActionClick={() =>
                   handleToast("Membuka chat admin Telegram...")
                 }
-                
               />
              <div className=" grid gap-10">
   

@@ -396,6 +396,7 @@ export interface GameRequestItem {
   name: string;
   steam_url: string;
   request_count?: number;
+  is_upvoted?: boolean;
   status: "pending" | "approved" | "rejected" | string;
   note: string | null;
   admin_note: string | null;

@@ -374,13 +374,30 @@ export default function GameStoreDetailPage() {
     };
   }, [id, steamData?.name, searchedSteamAppId]);
 
-  // Pre-order detection: query param (?preorder=true or ?state=pre-order), product status, or game state
+  // Pre-order detection: query param (?preorder=true or ?state=pre-order), API product flag/status, or fallback product state
   const isPreorder = React.useMemo(() => {
     if (router.query.preorder === "true" || router.query.state === "pre-order") return true;
     if (router.query.preorder === "false") return false;
+    const apiProd = apiProduct as (typeof apiProduct & {
+      is_pre_order?: boolean | number;
+      is_preorder?: boolean | number;
+      status?: string;
+    }) | null;
+    if (
+      Boolean(apiProd?.is_pre_order) ||
+      Boolean(apiProd?.is_preorder) ||
+      apiProd?.status?.toLowerCase() === "pre-order" ||
+      apiProd?.status?.toLowerCase() === "pre_order"
+    ) {
+      return true;
+    }
     const prod = matchedProduct as { isPreorder?: boolean; state?: string; status?: string } | null;
-    return Boolean(prod?.isPreorder || prod?.state === "pre-order" || prod?.status === "pre-order");
-  }, [router.query.preorder, router.query.state, matchedProduct]);
+    return Boolean(
+      prod?.isPreorder ||
+        prod?.state === "pre-order" ||
+        prod?.status === "pre-order"
+    );
+  }, [router.query.preorder, router.query.state, apiProduct, matchedProduct]);
 
   // Dynamic Genres list
   const gameGenres = React.useMemo(() => {
@@ -696,20 +713,37 @@ export default function GameStoreDetailPage() {
       {/* Product Info Block */}
       <div className="flex flex-col gap-6 sm:gap-8 lg:gap-8xl pb-6 sm:pb-8 lg:pb-12 border-b-gradient-secondary min-w-0">
         <div className="grid gap-3 sm:gap-6 lg:gap-8 min-w-0">
-          {/* Launcher Indicator */}
-          <div className="flex items-center gap-2 text-sm text-gray-300 font-medium">
-            <SteamIcon className="w-4 h-4 text-white" />
-            <span className="text-white">
-              {apiProduct?.launcher_category?.name ||
-                apiProduct?.product_launcher_category?.name ||
-                (appId > 0 ? "Steam" : "-")}
-            </span>
+          {/* Launcher Indicator & Pre-Order Badge */}
+          <div className="flex items-center gap-2.5 flex-wrap text-sm text-gray-300 font-medium">
+            <div className="flex items-center gap-2">
+              <SteamIcon className="w-4 h-4 text-white" />
+              <span className="text-white">
+                {apiProduct?.launcher_category?.name ||
+                  apiProduct?.product_launcher_category?.name ||
+                  (appId > 0 ? "Steam" : "-")}
+              </span>
+            </div>
+            {isPreorder && (
+              <Pill variant="warning" size="xs" className="px-2.5 py-1">
+                Pre-Order
+              </Pill>
+            )}
           </div>
 
           {/* Title */}
           <h1 className="text-2xl sm:text-h3 font-semibold text-white wrap-break-word">
             {gameTitle}
           </h1>
+
+          {/* Pre-Order Release Info Banner */}
+          {isPreorder && (
+            <div className="flex items-start gap-2.5 p-3 rounded-lg bg-amber-500/10 border border-amber-500/25 text-amber-200 text-body-xs leading-relaxed">
+              <span className="mt-0.5 size-2 rounded-full bg-amber-400 shrink-0" />
+              <span>
+                Game ini berstatus <strong className="text-amber-300">Pre-Order</strong>. Kredensial akun akan tersedia secara otomatis di halaman Library Anda setelah game resmi dirilis.
+              </span>
+            </div>
+          )}
 
           {/* Description */}
           <p className="text-body-sm text-gray-400">

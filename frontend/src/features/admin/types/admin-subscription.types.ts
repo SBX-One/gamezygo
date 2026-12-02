@@ -11,6 +11,8 @@ export interface SubscriberAccount {
   id: string;
   email: string;
   accountCreated: string;
+  planName?: string;
+  plan_name?: string;
   subsEnd: string;
   status: "active" | "expired" | "pending";
 }

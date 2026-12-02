@@ -70,15 +70,30 @@ export const adminSubscriptionService = {
           : [];
         subsList = rawSubs.map((s) => {
           const userObj = (s.user ?? {}) as Record<string, unknown>;
-          const planObj = (s.subscription_plan ?? {}) as Record<string, unknown>;
+          const planObj = (s.plan ?? s.subscription_plan ?? {}) as Record<string, unknown>;
+          const rawUserId = s.user_id ?? userObj.id ?? s.id ?? "";
+          const rawSubsEnd = String(s.expires_at || s.subs_end || s.expired_at || "");
+          const formattedSubsEnd = (() => {
+            if (!rawSubsEnd) return "-";
+            const d = new Date(rawSubsEnd);
+            if (Number.isNaN(d.getTime())) return rawSubsEnd;
+            const dd = String(d.getDate()).padStart(2, "0");
+            const mm = String(d.getMonth() + 1).padStart(2, "0");
+            const yyyy = d.getFullYear();
+            return `${dd}/${mm}/${yyyy}`;
+          })();
+          const resolvedPlanName = String(
+            planObj.name || s.plan_name || "Standard"
+          );
           return {
-            id: String(s.id || "").padStart(4, "0"),
-            db_id: Number(s.id) || undefined,
+            id: String(rawUserId).padStart(4, "0"),
+            db_id: Number(rawUserId) || undefined,
             name: String(s.user_name || s.name || userObj.name || "User"),
             email: String(s.user_email || s.email || userObj.email || "user@mail.com"),
-            plan_name: String(s.plan_name || planObj.name || "Standard"),
-            accountCreated: String(s.account_created || s.started_at || "-"),
-            subsEnd: String(s.subs_end || s.expired_at || "-"),
+            planName: resolvedPlanName,
+            plan_name: resolvedPlanName,
+            accountCreated: String(s.account_created || s.created_at || s.started_at || "-"),
+            subsEnd: formattedSubsEnd,
             status: (s.status as SubscriberAccount["status"]) || "active",
           };
         });

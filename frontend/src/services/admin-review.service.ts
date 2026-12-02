@@ -88,7 +88,10 @@ export function mapUiStatusToBackend(
 }
 
 export function mapBackendReviewToItem(row: BackendReviewRow): AdminReviewItem {
-  const latestReply = row.replies && row.replies.length > 0 ? row.replies[0] : null;
+  const latestReply =
+    row.replies && row.replies.length > 0
+      ? row.replies[row.replies.length - 1]
+      : null;
 
   return {
     id: String(row.id),

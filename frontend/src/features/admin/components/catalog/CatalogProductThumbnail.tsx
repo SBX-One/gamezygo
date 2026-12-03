@@ -5,6 +5,7 @@ import {
   resolveImageUrl,
   normalizeSteamVerticalCover,
   getSteamHeroCapsuleFallback,
+  getSteamHeaderFallback,
 } from "@/utils/image-url";
 
 export interface CatalogProductThumbnailProps {
@@ -60,6 +61,10 @@ export function CatalogProductThumbnail({
     const heroFallback = getSteamHeroCapsuleFallback(portrait);
     if (heroFallback && !list.includes(heroFallback)) {
       list.push(heroFallback);
+    }
+    const headerFallback = getSteamHeaderFallback(portrait);
+    if (headerFallback && !list.includes(headerFallback)) {
+      list.push(headerFallback);
     }
     if (!list.includes(resolved)) {
       list.push(resolved);

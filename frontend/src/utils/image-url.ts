@@ -113,3 +113,16 @@ export function getSteamHeroCapsuleFallback(url: string): string | null {
   }
   return null;
 }
+
+/**
+ * Returns Steam's universal header.jpg fallback for any Steam app image URL
+ * when both library_600x900_2x.jpg and hero_capsule.jpg return 404 (common on newer Steam releases).
+ */
+export function getSteamHeaderFallback(url: string): string | null {
+  if (!url) return null;
+  const match = url.trim().match(/steam\/apps\/(\d+)\//i);
+  if (match && match[1]) {
+    return `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${match[1]}/header.jpg`;
+  }
+  return null;
+}

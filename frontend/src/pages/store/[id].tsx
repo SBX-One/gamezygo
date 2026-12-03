@@ -745,10 +745,12 @@ export default function GameStoreDetailPage() {
             </div>
           )}
 
-          {/* Description */}
-          <p className="text-body-sm text-gray-400">
-            {gameDescription}
-          </p>
+          {/* Description (scrollable when long so price & CTA stay visible) */}
+          <div className="max-h-44 sm:max-h-52 overflow-y-auto pr-2 [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.35)_transparent]">
+            <p className="text-body-sm text-gray-400 leading-relaxed whitespace-pre-line wrap-break-word">
+              {gameDescription}
+            </p>
+          </div>
         </div>
 
         {/* Price Row */}

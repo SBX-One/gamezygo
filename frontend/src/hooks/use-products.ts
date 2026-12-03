@@ -80,5 +80,7 @@ export function useCustomSections() {
   return useQuery({
     queryKey: PRODUCT_KEYS.sections(),
     queryFn: () => fetchCustomSections(),
+    staleTime: 0,
+    refetchOnMount: "always",
   });
 }

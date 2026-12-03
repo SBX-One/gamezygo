@@ -3,6 +3,10 @@ import Image from "next/image";
 import { useRouter } from "next/router";
 import { cn } from "@/lib/utils";
 import { Button, Pill } from "@/components/ui";
+import {
+  getSteamHeroCapsuleFallback,
+  getSteamHeaderFallback,
+} from "@/utils/image-url";
 import type { RequestListItemProps } from "./RequestListItem.types";
 
 /**
@@ -78,6 +82,57 @@ export function RequestListItem({
   ...props
 }: RequestListItemProps) {
   const router = useRouter();
+  const normalizedPropSrc = imageSrc || "";
+  const [imageState, setImageState] = React.useState<{
+    baseSrc: string;
+    currentSrc: string;
+    hasError: boolean;
+  }>({
+    baseSrc: normalizedPropSrc,
+    currentSrc: normalizedPropSrc,
+    hasError: false,
+  });
+
+  const currentImageSrc =
+    imageState.baseSrc === normalizedPropSrc
+      ? imageState.currentSrc
+      : normalizedPropSrc;
+  const hasImageError =
+    imageState.baseSrc === normalizedPropSrc ? imageState.hasError : false;
+
+  const handleImageError = () => {
+    if (!currentImageSrc) {
+      setImageState({
+        baseSrc: normalizedPropSrc,
+        currentSrc: "",
+        hasError: true,
+      });
+      return;
+    }
+    const heroFallback = getSteamHeroCapsuleFallback(currentImageSrc);
+    if (heroFallback && heroFallback !== currentImageSrc) {
+      setImageState({
+        baseSrc: normalizedPropSrc,
+        currentSrc: heroFallback,
+        hasError: false,
+      });
+      return;
+    }
+    const headerFallback = getSteamHeaderFallback(currentImageSrc);
+    if (headerFallback && headerFallback !== currentImageSrc) {
+      setImageState({
+        baseSrc: normalizedPropSrc,
+        currentSrc: headerFallback,
+        hasError: false,
+      });
+      return;
+    }
+    setImageState({
+      baseSrc: normalizedPropSrc,
+      currentSrc: currentImageSrc,
+      hasError: true,
+    });
+  };
 
   // Helper untuk menentukan URL detail game di store
   const getDetailHref = () => {
@@ -120,19 +175,36 @@ export function RequestListItem({
       {...props}
     >
       {/* 1. Game Cover Image */}
-      <div className="w-16.5 min-w-16.5 self-stretch rounded-md overflow-hidden bg-deep-blue-950 shrink-0 relative min-h-19 sm:min-h-20">
-        {imageSrc ? (
+      <div className="w-16.5 min-w-16.5 self-stretch rounded-md overflow-hidden bg-deep-blue-950 border border-white/5 shrink-0 relative min-h-19 sm:min-h-20">
+        {currentImageSrc && !hasImageError ? (
           <Image
-            src={imageSrc}
+            src={currentImageSrc}
             alt={imageAlt || title}
             fill
             sizes="66px"
             className="object-cover rounded-md"
             unoptimized
+            onError={handleImageError}
           />
         ) : (
-          <div className="w-full h-full flex items-center justify-center text-label-xs text-gray-500">
-            Game
+          <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-deep-blue-900 to-deep-blue-950 text-gray-500">
+            <svg
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <line x1="6" y1="12" x2="10" y2="12" />
+              <line x1="8" y1="10" x2="8" y2="14" />
+              <line x1="15" y1="13" x2="15.01" y2="13" />
+              <line x1="18" y1="11" x2="18.01" y2="11" />
+              <rect x="2" y="6" width="20" height="12" rx="4" />
+            </svg>
           </div>
         )}
       </div>

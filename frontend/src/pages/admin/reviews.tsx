@@ -101,20 +101,19 @@ export default function AdminReviewsPage() {
 
   // Query parameters for backend
   const queryParams: AdminReviewQueryParams = React.useMemo(() => {
+    const activeStatuses = filters.statuses.filter((s) => s !== "Posted");
     return {
       search: filters.search.trim() || undefined,
       star: filters.star !== null ? filters.star : undefined,
       status: isPostedViewOnly
         ? "approved"
-        : filters.statuses.length === 1
-        ? filters.statuses[0] === "Posted"
-          ? "approved"
-          : filters.statuses[0] === "Archive"
+        : activeStatuses.length === 1
+        ? activeStatuses[0] === "Archive"
           ? "archived"
           : "pending"
         : undefined,
       sort_by: filters.sortBy === "name_asc" ? "name_asc" : "latest",
-      per_page: 50,
+      per_page: 100,
     };
   }, [filters.search, filters.star, filters.statuses, filters.sortBy, isPostedViewOnly]);
 
@@ -243,9 +242,13 @@ export default function AdminReviewsPage() {
     // 1. Posted View Toggle (From "Posted Review ->" Button)
     if (isPostedViewOnly) {
       result = result.filter((r) => r.status === "Posted");
-    } else if (filters.statuses.length > 0) {
-      // 2. Status filter
-      result = result.filter((r) => filters.statuses.includes(r.status));
+    } else {
+      // Main moderation view never shows already-posted reviews (those live in "Ulasan > Di Posting")
+      result = result.filter((r) => r.status !== "Posted");
+      if (filters.statuses.length > 0) {
+        // 2. Status filter
+        result = result.filter((r) => filters.statuses.includes(r.status));
+      }
     }
 
     // 3. Search query

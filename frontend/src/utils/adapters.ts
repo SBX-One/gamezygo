@@ -44,12 +44,16 @@ export function mapProductToCardItem(
   product: ProductListItem | ProductDetailItem | Record<string, unknown>
 ): ProductCardRowItem {
   const p = product as Record<string, unknown>;
-  const finalPrice =
+  const numPrice = Number(p.price ?? 0);
+  const rawDiscountPrice =
     "discount_price" in p && p.discount_price !== undefined && p.discount_price !== null
       ? Number(p.discount_price)
       : "price_discount" in p && p.price_discount !== undefined && p.price_discount !== null
       ? Number(p.price_discount)
-      : Number(p.price ?? 0);
+      : 0;
+  // When no discount is applied (Harga Awal === Harga Akhir), backend may return discount_price = 0.
+  // Fall back to base price instead of displaying Rp 0.
+  const finalPrice = rawDiscountPrice > 0 ? rawDiscountPrice : numPrice;
 
   const rawCategories =
     "categories" in p && p.categories
@@ -66,9 +70,14 @@ export function mapProductToCardItem(
       ? (p as { product_launcher_category?: { name: string } }).product_launcher_category?.name
       : "Steam";
 
-  const numPrice = Number(p.price ?? 0);
   const numDiscount = Number(p.discount ?? 0);
-  const hasDiscount = numDiscount > 0 && finalPrice < numPrice;
+  const computedDiscount =
+    numDiscount > 0
+      ? numDiscount
+      : numPrice > 0 && finalPrice > 0 && finalPrice < numPrice
+      ? Math.round(((numPrice - finalPrice) / numPrice) * 100)
+      : 0;
+  const hasDiscount = computedDiscount > 0 && finalPrice < numPrice;
   const rawStatus = typeof p.status === "string" ? p.status.toLowerCase() : "";
   const isPreOrder = Boolean(
     p.is_pre_order ||
@@ -86,7 +95,7 @@ export function mapProductToCardItem(
     originalPrice: hasDiscount ? formatRupiah(numPrice) : "",
     price: formatRupiah(finalPrice),
     numericPrice: finalPrice,
-    discount: hasDiscount ? formatDiscount(numDiscount) : "",
+    discount: hasDiscount ? formatDiscount(computedDiscount) : "",
     platform: platform || "Steam",
     ...(isPreOrder ? { state: "pre-order" as const } : {}),
   };

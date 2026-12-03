@@ -589,10 +589,12 @@ export default function StorePage() {
     return PROMO_BANNERS;
   }, [announcementsData]);
 
-  // Dynamic Custom Sections from Backend
+  // Dynamic Custom Sections from Backend (ordered by order_number, never fall back to dummy data once API responds)
   const customSections = React.useMemo(() => {
-    if (sectionsData?.data && sectionsData.data.length > 0) {
-      return sectionsData.data;
+    if (sectionsData?.data) {
+      return [...sectionsData.data].sort(
+        (a, b) => Number(a.order_number ?? 0) - Number(b.order_number ?? 0)
+      );
     }
     return null;
   }, [sectionsData]);

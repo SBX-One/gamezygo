@@ -363,8 +363,10 @@ export default function LandingPage() {
       : Array.isArray((rawData as { data?: unknown[] })?.data)
       ? ((rawData as { data: CustomSectionItem[] }).data)
       : [];
-    if (list.length > 0) {
-      return list;
+    if (sectionsRes !== undefined) {
+      return [...list].sort(
+        (a, b) => Number(a.order_number ?? 0) - Number(b.order_number ?? 0)
+      );
     }
     return null;
   }, [sectionsRes]);
@@ -595,29 +597,13 @@ export default function LandingPage() {
       : [];
 
     if (rawList.length > 0) {
-      // Questions seeded as default dummies in backend database
-      const SEEDER_DUMMY_QUESTIONS = [
-        "apa itu game store?",
-        "bagaimana cara membeli game?",
-        "bagaimana cara mendapatkan game setelah pembayaran?",
-      ];
-
-      // Filter out dummy/seeder questions if admin has uploaded their own questions
-      const customFaqs = rawList.filter(
-        (f) => !SEEDER_DUMMY_QUESTIONS.includes(String(f.question || "").trim().toLowerCase())
-      );
-
-      // If admin has uploaded custom questions, display ONLY those custom questions.
-      // If admin has not uploaded any custom questions, show the existing list.
-      const targetList = customFaqs.length > 0 ? customFaqs : rawList;
-
-      return targetList.map((f) => ({
+      return rawList.map((f) => ({
         id: String(f.id),
         title: f.question,
         content: f.answer,
       }));
     }
-    return DEFAULT_FAQS;
+    return faqsRes ? [] : DEFAULT_FAQS;
   }, [faqsRes]);
 
   // 10. Blogs (4 articles)

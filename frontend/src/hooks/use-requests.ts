@@ -25,10 +25,16 @@ export const REQUEST_KEYS = {
 /**
  * Hook to fetch game requests
  */
-export function useGameRequests(params?: GameRequestQueryParams) {
+export function useGameRequests(
+  params?: GameRequestQueryParams,
+  options?: { enabled?: boolean }
+) {
   return useQuery({
     queryKey: REQUEST_KEYS.list(params),
     queryFn: () => fetchGameRequests(params),
+    enabled: options?.enabled ?? true,
+    staleTime: 0,
+    refetchOnMount: "always",
   });
 }
 
@@ -43,6 +49,8 @@ export function useInfiniteGameRequests(
     queryFn: ({ pageParam = 1 }) =>
       fetchGameRequests({ ...params, page: pageParam }),
     initialPageParam: 1,
+    staleTime: 0,
+    refetchOnMount: "always",
     getNextPageParam: (lastPage) => {
       const current = lastPage?.meta?.current_page ?? 1;
       const last = lastPage?.meta?.last_page ?? 1;

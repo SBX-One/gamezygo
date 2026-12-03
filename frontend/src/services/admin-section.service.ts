@@ -45,18 +45,23 @@ function mapSectionProduct(p: BackendSectionProduct): SectionProduct {
         .filter(Boolean)
     : [];
 
+  const basePrice = Number(p.price ?? 0);
+  const discPrice = Number(p.discount_price ?? 0);
+  const effectivePrice = discPrice > 0 ? discPrice : basePrice;
+  const hasDiscount =
+    basePrice > 0 && effectivePrice > 0 && effectivePrice < basePrice;
+
   return {
     id: String(p.id),
     title: p.name || p.title || "Untitled Game",
     imageSrc: normalizeSteamVerticalCover(resolveImageUrl(p.thumbnail || p.image_url || p.imageSrc)),
     categories,
-    price: p.discount_price ?? p.price,
-    originalPrice:
-      p.price !== undefined && p.discount_price !== undefined && p.discount_price < p.price
-        ? `Rp ${Number(p.price).toLocaleString("id-ID")}`
-        : undefined,
+    price: effectivePrice,
+    originalPrice: hasDiscount
+      ? `Rp ${basePrice.toLocaleString("id-ID")}`
+      : undefined,
     discount:
-      p.discount !== undefined && p.discount !== null && Number(p.discount) > 0
+      hasDiscount && p.discount !== undefined && p.discount !== null && Number(p.discount) > 0
         ? `${p.discount}%`
         : undefined,
   };

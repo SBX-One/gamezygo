@@ -227,13 +227,13 @@ export function AdminReviewsFilterModal({
         </div>
       </div>
 
-      {/* 3. STATUS Section (Checklist matching Image 1) */}
+      {/* 3. STATUS Section (Draft & Archive only; Posted has its own dedicated tab) */}
       <div className="flex flex-col gap-2.5">
         <label className="text-label-xs font-semibold text-gray-400 uppercase tracking-wider block">
           STATUS
         </label>
         <div className="flex flex-col gap-3 pt-0.5">
-          {(["Posted", "Draft", "Archive"] as ReviewStatus[]).map((status) => {
+          {(["Draft", "Archive"] as ReviewStatus[]).map((status) => {
             const isChecked = selectedStatuses.includes(status);
             return (
               <div

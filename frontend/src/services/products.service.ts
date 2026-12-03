@@ -143,21 +143,33 @@ export async function fetchCustomSections(): Promise<
     ? (r as unknown as CustomSectionItem[])
     : [];
 
-  const filteredList = list.map((section) => {
-    const rawSection = section as CustomSectionItem & {
-      products?: unknown[];
-      items?: unknown[];
-    };
-    return {
-      ...section,
-      ...(Array.isArray(rawSection.products)
-        ? { products: rawSection.products.filter(isPubliclyVisibleProduct) }
-        : {}),
-      ...(Array.isArray(rawSection.items)
-        ? { items: rawSection.items.filter(isPubliclyVisibleProduct) }
-        : {}),
-    } as CustomSectionItem;
-  });
+  const filteredList = list
+    .map((section) => {
+      const rawSection = section as Omit<CustomSectionItem, "custom_section_products"> & {
+        products?: unknown[];
+        items?: unknown[];
+        custom_section_products?: unknown[] | { data?: unknown[] };
+      };
+      const rawCustomProducts = Array.isArray(rawSection.custom_section_products)
+        ? rawSection.custom_section_products.filter(isPubliclyVisibleProduct)
+        : Array.isArray(rawSection.custom_section_products?.data)
+        ? rawSection.custom_section_products.data.filter(isPubliclyVisibleProduct)
+        : undefined;
+
+      return {
+        ...section,
+        ...(rawCustomProducts !== undefined
+          ? { custom_section_products: rawCustomProducts }
+          : {}),
+        ...(Array.isArray(rawSection.products)
+          ? { products: rawSection.products.filter(isPubliclyVisibleProduct) }
+          : {}),
+        ...(Array.isArray(rawSection.items)
+          ? { items: rawSection.items.filter(isPubliclyVisibleProduct) }
+          : {}),
+      } as CustomSectionItem;
+    })
+    .sort((a, b) => Number(a.order_number ?? 0) - Number(b.order_number ?? 0));
 
   return {
     success: r?.success ?? true,

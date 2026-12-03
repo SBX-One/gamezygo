@@ -11,6 +11,7 @@ import {
   type RequestCardVariant,
 } from "@/components/ui";
 import {
+  useGameRequests,
   useInfiniteGameRequests,
   useCreateGameRequest,
   useDeleteGameRequest,
@@ -20,7 +21,6 @@ import {
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
 import { useProducts } from "@/hooks/use-products";
 import { useAuthStore } from "@/stores/use-auth-store";
-import productsData from "@/json/products.json";
 
 // Storage Keys for Local Persistence
 const LOCAL_STORAGE_KEY_MY_REQUESTS = "gamezygo_my_requests";
@@ -259,9 +259,56 @@ const TAB_OPTIONS: { id: TabId; label: string }[] = [
 export default function RequestGamePage() {
   const router = useRouter();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const authUser = useAuthStore((s) => s.user);
+  const upvotedStorageKey = authUser?.id
+    ? `${LOCAL_STORAGE_KEY_UPVOTED}_${authUser.id}`
+    : LOCAL_STORAGE_KEY_UPVOTED;
 
   // Active Tab State
   const [activeTab, setActiveTab] = React.useState<TabId>("my-requests");
+
+  // Local upvote state overrides for instant UI feedback & persistence when public API omits is_upvoted
+  const [voteOverrides, setVoteOverrides] = React.useState<Record<string, boolean>>({});
+
+  // Hydrate per-user upvoted IDs from localStorage
+  React.useEffect(() => {
+    const timer = setTimeout(() => {
+      try {
+        const saved = localStorage.getItem(upvotedStorageKey);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed)) {
+            const map: Record<string, boolean> = {};
+            for (const id of parsed) {
+              map[String(id)] = true;
+            }
+            setVoteOverrides(map);
+            return;
+          }
+        }
+        setVoteOverrides({});
+      } catch {
+        setVoteOverrides({});
+      }
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [upvotedStorageKey]);
+
+  const persistVoteOverride = React.useCallback(
+    (id: string, isUpvoted: boolean) => {
+      setVoteOverrides((prev) => {
+        const next = { ...prev, [id]: isUpvoted };
+        try {
+          const activeIds = Object.entries(next)
+            .filter(([, voted]) => voted)
+            .map(([key]) => key);
+          localStorage.setItem(upvotedStorageKey, JSON.stringify(activeIds));
+        } catch {}
+        return next;
+      });
+    },
+    [upvotedStorageKey]
+  );
 
   // Force Empty State Preview Toggle (for testing Screenshot 4)
   const [forceEmptyState, setForceEmptyState] = React.useState<boolean>(false);
@@ -272,12 +319,18 @@ export default function RequestGamePage() {
   const [isSubmitting, setIsSubmitting] = React.useState<boolean>(false);
 
   // TanStack Query: Game Requests API (Infinite Scroll)
+  // Sync with Admin Game Request: only show "pending" requests in "Request saya" & "Request Komunitas"
   const scope =
     activeTab === "my-requests"
       ? "mine"
       : activeTab === "added"
       ? "added"
       : "all";
+  const statusFilter =
+    activeTab === "community" || activeTab === "my-requests"
+      ? "pending"
+      : undefined;
+
   const {
     data: requestsPages,
     isLoading: isRequestsLoading,
@@ -286,7 +339,23 @@ export default function RequestGamePage() {
     isFetchingNextPage: isFetchingNextRequestsPage,
   } = useInfiniteGameRequests({
     scope,
+    status: statusFilter,
   });
+
+  // Fetch user's own created/voted requests so community cards reflect upvoted state even if public list omits is_upvoted
+  const { data: myVotedRequestsRes } = useGameRequests(
+    { scope: "mine", per_page: 100 },
+    { enabled: isAuthenticated }
+  );
+
+  const myVotedOrCreatedIds = React.useMemo(() => {
+    const ids = new Set<string>();
+    const list = myVotedRequestsRes?.data ?? [];
+    for (const item of list) {
+      ids.add(String(item.id));
+    }
+    return ids;
+  }, [myVotedRequestsRes]);
 
   const { sentinelRef: requestsSentinelRef } = useInfiniteScroll({
     hasNextPage: hasNextRequestsPage,
@@ -583,18 +652,27 @@ export default function RequestGamePage() {
       });
       handleToast("Request game berhasil dibatalkan.", "error");
     } else if (activeTab === "community") {
-      // Toggle Upvote / Unvote using live API item state (BUG-064)
+      // Toggle Upvote / Unvote using live API item state + local override (BUG-064)
       const apiTarget = requestsApiItems.find((item) => String(item.id) === id);
       const localTarget = communityRequests.find((item) => item.id === id);
-      const wasUpvoted = Boolean(apiTarget ? apiTarget.is_upvoted : localTarget?.isUpvoted);
+      const wasUpvoted =
+        voteOverrides[id] !== undefined
+          ? voteOverrides[id]
+          : Boolean(
+              apiTarget
+                ? apiTarget.is_upvoted || myVotedOrCreatedIds.has(id)
+                : localTarget?.isUpvoted
+            );
       const numericId = parseInt(id.replace(/\D/g, ""), 10);
 
       if (isAuthenticated && numericId && !isNaN(numericId)) {
         try {
           if (wasUpvoted) {
             await unvoteMutation.mutateAsync(numericId);
+            persistVoteOverride(id, false);
           } else {
             await voteMutation.mutateAsync(numericId);
+            persistVoteOverride(id, true);
           }
           handleToast(
             wasUpvoted
@@ -606,6 +684,9 @@ export default function RequestGamePage() {
           const msg =
             (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
             "Gagal memproses vote. Pastikan endpoint vote sudah tersedia di server.";
+          if (/sudah|already/i.test(msg) && !wasUpvoted) {
+            persistVoteOverride(id, true);
+          }
           handleToast(msg, "error");
           return;
         }
@@ -665,37 +746,31 @@ export default function RequestGamePage() {
     }
   };
 
-  // Determine current display list based on active tab with API fallback
+  // Determine current display list based on active tab with strict Admin sync
   const currentItems = React.useMemo(() => {
     if (forceEmptyState) return [];
+    const hasApiLoaded = Boolean(requestsPages && !isRequestsLoading);
 
     if (activeTab === "my-requests") {
-      if (
-        requestsApiItems.length > 0 &&
-        scope === "mine"
-      ) {
-        const apiItems: RequestGameData[] = requestsApiItems.map(
-          (r, index) => {
-            const fallback =
-              productsData.tawaranKhusus[
-                index % productsData.tawaranKhusus.length
-              ];
-            const steamAppId = extractSteamAppId(r.steam_url);
-            return {
-              id: String(r.id),
-              title: r.name,
-              imageSrc: steamAppId
-                ? `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${steamAppId}/library_600x900_2x.jpg`
-                : fallback?.imageSrc ||
-                  "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/271590/library_600x900_2x.jpg",
-              requestDate: r.created_at
-                ? new Date(r.created_at).toLocaleDateString("id-ID")
-                : "-",
-              requestCount: r.request_count || 1,
-              isUpvoted: Boolean(r.is_upvoted ?? true),
-            };
-          }
+      if (requestsApiItems.length > 0 && scope === "mine") {
+        const pendingMine = requestsApiItems.filter(
+          (r) => !r.status || r.status.toLowerCase() === "pending"
         );
+        const apiItems: RequestGameData[] = pendingMine.map((r) => {
+          const steamAppId = extractSteamAppId(r.steam_url);
+          return {
+            id: String(r.id),
+            title: r.name,
+            imageSrc: steamAppId
+              ? `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${steamAppId}/library_600x900_2x.jpg`
+              : "",
+            requestDate: r.created_at
+              ? new Date(r.created_at).toLocaleDateString("id-ID")
+              : "-",
+            requestCount: r.request_count || 1,
+            isUpvoted: Boolean(r.is_upvoted ?? true),
+          };
+        });
         const localOnly = isAuthenticated
           ? []
           : myRequests.filter(
@@ -706,29 +781,35 @@ export default function RequestGamePage() {
             );
         return [...apiItems, ...localOnly];
       }
-      if (isAuthenticated) {
+      if (isAuthenticated || hasApiLoaded) {
         return [];
       }
       return myRequests;
     }
 
     if (activeTab === "community") {
-      if (requestsApiItems.length > 0 && scope === "all") {
-        const apiItems: RequestGameData[] = requestsApiItems.map((r, index) => {
-          const fallback = productsData.tawaranKhusus[index % productsData.tawaranKhusus.length];
+      if (scope === "all" && (requestsApiItems.length > 0 || hasApiLoaded)) {
+        const pendingCommunity = requestsApiItems.filter(
+          (r) => !r.status || r.status.toLowerCase() === "pending"
+        );
+        const apiItems: RequestGameData[] = pendingCommunity.map((r) => {
+          const itemId = String(r.id);
           const steamAppId = extractSteamAppId(r.steam_url);
+          const isUpvoted =
+            voteOverrides[itemId] !== undefined
+              ? voteOverrides[itemId]
+              : Boolean(r.is_upvoted) || myVotedOrCreatedIds.has(itemId);
           return {
-            id: String(r.id),
+            id: itemId,
             title: r.name,
             imageSrc: steamAppId
               ? `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${steamAppId}/library_600x900_2x.jpg`
-              : fallback?.imageSrc ||
-                "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/271590/library_600x900_2x.jpg",
+              : "",
             requestDate: r.created_at
               ? new Date(r.created_at).toLocaleDateString("id-ID")
               : "-",
             requestCount: r.request_count || 1,
-            isUpvoted: Boolean(r.is_upvoted),
+            isUpvoted,
           };
         });
         return apiItems;
@@ -737,9 +818,8 @@ export default function RequestGamePage() {
     }
 
     if (activeTab === "added") {
-      if (requestsApiItems.length > 0 && scope === "added") {
-        const apiAdded: RequestGameData[] = requestsApiItems.map((r, index) => {
-          const fallback = productsData.tawaranKhusus[index % productsData.tawaranKhusus.length];
+      if (scope === "added" && (requestsApiItems.length > 0 || hasApiLoaded)) {
+        const apiAdded: RequestGameData[] = requestsApiItems.map((r) => {
           const steamAppId = extractSteamAppId(r.steam_url);
           const rawReq = r as unknown as {
             product_slug?: string;
@@ -771,8 +851,7 @@ export default function RequestGamePage() {
             title: r.name,
             imageSrc: steamAppId
               ? `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${steamAppId}/library_600x900_2x.jpg`
-              : fallback?.imageSrc ||
-                "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/271590/library_600x900_2x.jpg",
+              : "",
             requestDate: r.created_at
               ? new Date(r.created_at).toLocaleDateString("id-ID")
               : "-",
@@ -792,6 +871,8 @@ export default function RequestGamePage() {
   }, [
     activeTab,
     forceEmptyState,
+    requestsPages,
+    isRequestsLoading,
     requestsApiItems,
     scope,
     myRequests,
@@ -799,6 +880,8 @@ export default function RequestGamePage() {
     addedRequests,
     isAuthenticated,
     catalogProducts,
+    voteOverrides,
+    myVotedOrCreatedIds,
   ]);
 
   const currentVariant: RequestCardVariant = React.useMemo(() => {

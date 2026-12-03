@@ -12,6 +12,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use RuntimeException;
 
 class PaymentController extends Controller
 {
@@ -26,7 +27,7 @@ class PaymentController extends Controller
     {
         $user = $request->user();
 
-        if ($user && $user->status === 'suspended') {
+        if ($user && in_array($user->status, ['suspended', 'suspend'], true)) {
             return response()->json([
                 'success' => false,
                 'message' => 'Your account is currently suspended and cannot checkout products.',
@@ -64,6 +65,12 @@ class PaymentController extends Controller
                 'message' => $e->getMessage(),
                 'data' => null,
             ], 422);
+        } catch (RuntimeException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+                'data' => null,
+            ], 502);
         }
     }
 

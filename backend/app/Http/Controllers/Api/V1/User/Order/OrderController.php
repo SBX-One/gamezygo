@@ -42,7 +42,7 @@ class OrderController extends Controller
     {
         $user = $request->user();
 
-        if ($user && $user->status === 'suspended') {
+        if ($user && in_array($user->status, ['suspended', 'suspend'], true)) {
             return response()->json([
                 'success' => false,
                 'message' => 'Your account is currently suspended and cannot checkout products.',

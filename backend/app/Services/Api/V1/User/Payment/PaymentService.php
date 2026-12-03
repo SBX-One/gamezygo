@@ -28,7 +28,7 @@ class PaymentService
      */
     public function processPayment(User $user, int|string $orderIdentifier, string $paymentMethod): array
     {
-        if ($user->status === 'suspended') {
+        if (in_array($user->status, ['suspended', 'suspend'], true)) {
             throw new AuthorizationException('Your account is currently suspended and cannot checkout products.');
         }
 

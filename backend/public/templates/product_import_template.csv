@@ -1,6 +1,5 @@
-name,price,original_price,status,categories,launcher,steam_url,description,game_account_username,game_account_password,is_subscription_supported
-"Black Myth: Wukong",150000,350000,listing,"Action, RPG",Steam,https://store.steampowered.com/app/2358720/Black_Myth_Wukong/,"Akun sharing Gamezygo region Indonesia",wukong_acc01,PassWord123!,0
-"Cyberpunk 2077: Phantom Liberty",120000,299000,published,"Action, Open World, Sci-Fi",Steam,https://store.steampowered.com/app/1091500/Cyberpunk_2077/,"DLC Phantom Liberty included",cyber_agent99,SecretPass789,1
-"Grand Theft Auto VI",350000,899000,pre-order,"Action, Open World",Steam,,Pre-order antrian rilis Gamezygo,,,0
-"Hollow Knight: Silksong",75000,120000,draft,"Metroidvania, Indie, Souls-like",Steam,https://store.steampowered.com/app/1030300/Hollow_Knight_Silksong/,"Draft katalog game",,,0
-"Elden Ring: Shadow of the Erdtree",200000,450000,published,"Action, Souls-like, RPG",Steam,https://store.steampowered.com/app/1245620/ELDEN_RING/,"DLC Shadow of the Erdtree siap main",elden_tarnished01,SecureTarnished#99,1
+name,price,original_price,status,categories,launcher,steam_url,description,game_account_username,game_account_password,is_subscription_supported,is_pre_order
+"Black Myth: Wukong",150000,350000,listing,"Action, RPG",Steam,https://store.steampowered.com/app/2358720/Black_Myth_Wukong/,"Akun sharing Gamezygo region Indonesia",wukong_acc01,PassWord123!,0,0
+"Cyberpunk 2077: Phantom Liberty",120000,299000,published,"Action, Open World, Sci-Fi",Steam,https://store.steampowered.com/app/1091500/Cyberpunk_2077/,"DLC Phantom Liberty included",cyber_agent99,SecretPass789,1,0
+"Grand Theft Auto VI",350000,899000,listing,"Action, Open World",Steam,,Pre-order antrian rilis Gamezygo,,,0,1
+"Hollow Knight: Silksong",75000,120000,draft,"Metroidvania, Indie, Souls-like",Steam,https://store.steampowered.com/app/1030300/Hollow_Knight_Silksong/,"Draft katalog game",,,0,0

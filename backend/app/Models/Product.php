@@ -23,6 +23,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'product_instruction_id',
     'steam_url',
     'status',
+    'is_pre_order',
     'archived_at',
     'is_subscription_supported',
 ])]
@@ -34,6 +35,7 @@ class Product extends Model
     protected function casts(): array
     {
         return [
+            'is_pre_order' => 'boolean',
             'archived_at' => 'datetime',
             'is_subscription_supported' => 'boolean',
         ];

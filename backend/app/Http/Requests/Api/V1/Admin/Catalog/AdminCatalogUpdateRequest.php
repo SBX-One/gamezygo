@@ -53,7 +53,8 @@ class AdminCatalogUpdateRequest extends FormRequest
             'price' => ['sometimes', 'required', 'numeric', 'min:0'],
             'original_price' => ['nullable', 'numeric', 'min:0'],
             'thumbnail' => ['nullable'],
-            'status' => ['sometimes', 'required', 'string', 'in:published,draft,listing,pre-order,archive,unlisted,delist'],
+            'status' => ['sometimes', 'required', 'string', 'in:published,draft,listing,archive,unlisted,delist'],
+            'is_pre_order' => ['sometimes', 'boolean'],
             'category_ids' => ['nullable', 'array'],
             'category_ids.*' => ['integer', 'exists:genre_categories,id'],
             'launcher_ids' => ['nullable', 'array'],
@@ -83,15 +84,18 @@ class AdminCatalogUpdateRequest extends FormRequest
             $productId = $this->route('id') ?? $this->route('catalog') ?? $this->route('product');
             $product = $productId ? Product::find($productId) : null;
 
-            // Transitioning from pre-order to published/listing requires credentials (BUG-017)
-            if (in_array($this->input('status'), ['published', 'listing'], true)) {
-                if ($product && $product->status === 'pre-order') {
-                    $gameAccount = $this->input('game_account');
-                    $hasCredentials = (! empty($gameAccount['username']) && ! empty($gameAccount['password']))
-                      || ($product && $product->gameAccount()->exists());
-                    if (! $hasCredentials) {
-                        $validator->errors()->add('game_account', 'Game credentials are required to transition a Pre-Order game to Listed.');
-                    }
+            $targetStatus = $this->input('status') ?? ($product?->status);
+            $willBePreOrder = $this->has('is_pre_order')
+              ? $this->boolean('is_pre_order')
+              : (bool) ($product?->is_pre_order ?? false);
+
+            // Transitioning from pre-order to regular listed/published game requires credentials (BUG-017)
+            if ($product && $product->is_pre_order && ! $willBePreOrder && in_array($targetStatus, ['published', 'listing'], true)) {
+                $gameAccount = $this->input('game_account');
+                $hasCredentials = (! empty($gameAccount['username']) && ! empty($gameAccount['password']))
+                  || $product->gameAccount()->exists();
+                if (! $hasCredentials) {
+                    $validator->errors()->add('game_account', 'Game credentials are required to transition a Pre-Order game to Listed.');
                 }
             }
 
@@ -99,7 +103,7 @@ class AdminCatalogUpdateRequest extends FormRequest
                 $gameAccount = $this->input('game_account');
                 $hasGameAccount = (! empty($gameAccount['username']) && ! empty($gameAccount['password']))
                   || ($product && $product->gameAccount()->exists());
-                if (! $hasGameAccount) {
+                if (! $willBePreOrder && ! $hasGameAccount) {
                     $validator->errors()->add('game_account', 'Game account username and password are required to publish the product.');
                 }
 

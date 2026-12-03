@@ -23,6 +23,7 @@ class ProductResource extends JsonResource
             'price' => $this->price,
             'discount_price' => $this->discount_price,
             'discount' => $this->discount,
+            'is_pre_order' => (bool) $this->is_pre_order,
             'categories' => GenreCategoryResource::collection(
                 $this->whenLoaded('genreCategories')
             ),

@@ -30,6 +30,7 @@ class ProductController extends Controller
             'launcher',
             'price_range',
             'sort_by',
+            'is_pre_order',
         ]);
 
         $products = $this->productService->getGuestProducts($filters);

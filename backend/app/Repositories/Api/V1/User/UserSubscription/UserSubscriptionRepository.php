@@ -40,6 +40,8 @@ class UserSubscriptionRepository implements UserSubscriptionRepositoryInterface
     {
         $query = Product::query()
             ->where('is_subscription_supported', true)
+            ->whereNotIn('status', ['archive', 'archived', 'draft'])
+            ->whereNull('archived_at')
             ->with([
                 'genreCategories',
                 'productLauncherCategory',

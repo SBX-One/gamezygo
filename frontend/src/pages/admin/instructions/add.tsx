@@ -303,20 +303,22 @@ export default function AdminAddNewInstructionPage() {
         }, 500);
       }
     } catch (err: unknown) {
-      const serverMsg =
+      const rawMsg =
         (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
         (err instanceof Error ? err.message : null) ||
-        "Gagal menyimpan instruksi ke server.";
-      showToast(serverMsg, "error");
+        "";
+      const isTechnicalDbError =
+        /sqlstate|unknown column|connection:\s*mysql|sql:\s*insert|sql:\s*update|integrity constraint/i.test(
+          rawMsg
+        );
+      const safeMsg = isTechnicalDbError
+        ? "Gagal menyimpan instruksi karena kendala struktur database server. Silakan hubungi tim backend untuk menjalankan migrasi."
+        : rawMsg || "Gagal menyimpan instruksi ke server.";
+      showToast(safeMsg, "error");
     }
   };
 
   const isSubmitting = createMutation.isPending || updateMutation.isPending;
-
-  // Save Draft Handler
-  const handleSaveDraft = () => {
-    void submitInstruction("Draft instruksi berhasil disimpan!", false, "draft");
-  };
 
   // Upload instruction image to S3 via POST /api/v1/admin/instructions/images (BUG-022)
   const handleUploadInstructionImage = async (file: File): Promise<string | null> => {
@@ -349,19 +351,9 @@ export default function AdminAddNewInstructionPage() {
     </div>
   );
 
-  // Header Right Actions: Save Draft & Publish (Matching Add Blog)
-  // On mobile/tablet, Publish & Save Draft are moved above title input to prevent header crowding
+  // Header Right Actions: Save
   const headerRight = (
     <div className="hidden md:flex items-center gap-2.5 sm:gap-3 select-none">
-      <Button
-        variant="inactive"
-        size="sm"
-        disabled={isSubmitting}
-        onClick={handleSaveDraft}
-      >
-        Save Draft
-      </Button>
-
       <Button
         variant="primary"
         size="sm"
@@ -391,23 +383,23 @@ export default function AdminAddNewInstructionPage() {
         {/* Toast Alert */}
         {toastMessage && (
           <div
-            className={`fixed top-20 right-8 z-50 flex items-center gap-2.5 px-4 py-2.5 rounded-lg bg-deep-blue-900 border text-label-xs sm:text-sm font-medium shadow-none animate-in fade-in slide-in-from-top-2 duration-150 ${
+            className={`fixed top-20 right-4 sm:right-8 z-50 flex items-start gap-2.5 px-4 py-3 rounded-lg bg-deep-blue-900 border text-label-xs sm:text-sm font-medium shadow-lg w-[420px] max-w-[calc(100vw-2rem)] animate-in fade-in slide-in-from-top-2 duration-150 ${
               toastVariant === "error"
                 ? "border-rose-500/40 text-rose-300"
                 : "border-emerald-500/40 text-emerald-300"
             }`}
           >
             <CheckCircleIcon
-              className={`w-4 h-4 ${
+              className={`w-4 h-4 mt-0.5 shrink-0 ${
                 toastVariant === "error" ? "text-rose-400" : "text-emerald-400"
               }`}
             />
-            <span>{toastMessage}</span>
+            <span className="leading-snug wrap-break-word">{toastMessage}</span>
           </div>
         )}
 
         <div className="flex flex-col gap-4 sm:gap-5 w-full select-none font-sans pb-16">
-          {/* Mobile/Tablet Action Buttons: Publish placed above Save Draft */}
+          {/* Mobile/Tablet Action Button: Save */}
           <div className="flex md:hidden flex-col gap-2.5 w-full">
             <Button
               type="button"
@@ -418,15 +410,6 @@ export default function AdminAddNewInstructionPage() {
               className="w-full justify-center"
             >
               Save
-            </Button>
-            <Button
-              type="button"
-              variant="inactive"
-              size="sm"
-              onClick={handleSaveDraft}
-              className="w-full justify-center"
-            >
-              Save Draft
             </Button>
           </div>
 

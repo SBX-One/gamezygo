@@ -17,19 +17,33 @@ export interface AdminAddProductBasicInfoProps {
   className?: string;
 }
 
-// Map legacy or synonym genres to standard design tokens
-function normalizeGenreName(rawGenre: string): string {
+const GENRE_ALIAS_MAP: Record<string, string> = {
+  kasual: "Casual",
+  aksi: "Action",
+  petualangan: "Adventure",
+  simulasi: "Simulation",
+  strategi: "Strategy",
+  olahraga: "Sports",
+  balapan: "Racing",
+  horor: "Horror",
+  fantasi: "Fantasy",
+  bertarung: "Fighting",
+  komedi: "Comedy",
+  romansa: "Romance",
+  multipemain: "Multiplayer",
+  "multiplayer masif": "Multiplayer",
+  "massively multiplayer": "Multiplayer",
+  "bertahan hidup": "Survival",
+  "dunia terbuka": "Open World",
+};
+
+// Map legacy or localized Steam genres (ID/EN) to standard DB genre names
+export function normalizeGenreName(rawGenre: string): string {
   const trimmed = rawGenre.trim();
   const lower = trimmed.toLowerCase();
 
-  // Normalize legacy sports/racing variations to the standard "Sport-Racing"
-  if (
-    lower === "sports" ||
-    lower === "sport" ||
-    lower === "racing" ||
-    lower === "sport-racing"
-  ) {
-    return "Sport-Racing";
+  if (GENRE_ALIAS_MAP[lower]) {
+    return GENRE_ALIAS_MAP[lower];
   }
 
   // Case-insensitive match against standard GENRE_CHOICES
@@ -58,9 +72,10 @@ export function AdminAddProductBasicInfo({
     );
   }, [formData.genres]);
 
-  // Separate core "Genre" choices from custom Product Main Categories (preserves default GENRE_CHOICES + dynamic DB sub-categories)
+  // Separate core "Genre" choices from custom Product Main Categories using live DB categories
+  // (avoid showing hardcoded genres that don't exist in DB and silently fail to save)
   const { allGenres, customCategoryGroups } = React.useMemo(() => {
-    const genreList: string[] = [...GENRE_CHOICES];
+    const genreList: string[] = [];
     const customGroups: Array<{
       id: string;
       title: string;
@@ -81,9 +96,9 @@ export function AdminAddProductBasicInfo({
 
       if (groupTitleLower === "genre") {
         (group.subCategories ?? []).forEach((sub) => {
-          const norm = normalizeGenreName(sub.name);
-          if (norm && !genreList.some((c) => c.toLowerCase() === norm.toLowerCase())) {
-            genreList.push(norm);
+          const name = sub.name.trim();
+          if (name && !genreList.some((c) => c.toLowerCase() === name.toLowerCase())) {
+            genreList.push(name);
           }
         });
         return;
@@ -106,12 +121,17 @@ export function AdminAddProductBasicInfo({
 
       // Legacy flat root category without sub-categories -> include in GENRE
       if (group.title) {
-        const norm = normalizeGenreName(group.title);
-        if (norm && !genreList.some((c) => c.toLowerCase() === norm.toLowerCase())) {
-          genreList.push(norm);
+        const name = group.title.trim();
+        if (name && !genreList.some((c) => c.toLowerCase() === name.toLowerCase())) {
+          genreList.push(name);
         }
       }
     });
+
+    // Fallback to static choices only while DB categories have not loaded yet
+    if (genreList.length === 0 && dynamicGroups.length === 0) {
+      genreList.push(...GENRE_CHOICES);
+    }
 
     const customSubSet = new Set(
       customGroups.flatMap((g) => g.items.map((item) => item.toLowerCase()))

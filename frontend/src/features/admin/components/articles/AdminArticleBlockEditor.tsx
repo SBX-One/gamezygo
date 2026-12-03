@@ -834,7 +834,17 @@ export function AdminArticleBlockEditor({
                 {block.type === "numbered-list" && (
                   <div className="flex items-start gap-2 w-full font-sans">
                     <span className="text-label-xs font-semibold text-gray-400 pt-1 select-none shrink-0">
-                      {index + 1}.
+                      {(() => {
+                        let listNumber = 1;
+                        for (let i = index - 1; i >= 0; i--) {
+                          if (blocks[i]?.type === "numbered-list") {
+                            listNumber += 1;
+                          } else {
+                            break;
+                          }
+                        }
+                        return listNumber;
+                      })()}.
                     </span>
                     <input
                       ref={(el) => {

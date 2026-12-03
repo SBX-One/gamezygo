@@ -7,11 +7,13 @@ import { useAdminCategories } from "@/hooks/use-admin-categories";
 import { fetchSteamGame, parseSteamRequirements } from "@/services/steam";
 import { toast } from "@/stores/use-toast-store";
 import {
+  GENRE_CHOICES,
   LAUNCHER_CHOICES,
   PROMOTION_SECTION_OPTIONS,
   type AdminAddProductFormData,
   type SpecItem,
 } from "../../../types/admin-add-product.types";
+import { normalizeGenreName } from "./AdminAddProductBasicInfo";
 
 export interface AdminAddProductLauncherSectionProps {
   formData: AdminAddProductFormData;
@@ -123,9 +125,19 @@ export function AdminAddProductLauncherSection({
       }
 
       if (Array.isArray(steamData.genres) && steamData.genres.length > 0) {
-        updates.genres = Array.from(
-          new Set(steamData.genres.map((g) => g.trim()).filter(Boolean))
+        const knownGenreSet = new Set(
+          GENRE_CHOICES.map((g) => g.toLowerCase())
         );
+        const normalizedSteamGenres = Array.from(
+          new Set(
+            steamData.genres
+              .map((g) => normalizeGenreName(g))
+              .filter((g) => Boolean(g) && knownGenreSet.has(g.toLowerCase()))
+          )
+        );
+        if (normalizedSteamGenres.length > 0) {
+          updates.genres = normalizedSteamGenres;
+        }
       }
 
       if (steamData.price) {

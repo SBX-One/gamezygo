@@ -78,7 +78,7 @@ export default function AdminPreOrdersPage() {
     page: currentPage,
     per_page: itemsPerPage,
     search: searchQuery.trim() || undefined,
-    status: ["pre-order"],
+    is_pre_order: true,
     sort_by: sortBy === "name_asc" ? "a_z" : "latest",
   });
 
@@ -99,6 +99,14 @@ export default function AdminPreOrdersPage() {
     }));
   }, [serverItems]);
 
+  // Reset pagination when search, categories, or sort change
+  const filterKey = `${searchQuery.trim()}|${selectedCategories.join(",")}|${sortBy}`;
+  const [prevFilterKey, setPrevFilterKey] = React.useState(filterKey);
+  if (prevFilterKey !== filterKey) {
+    setPrevFilterKey(filterKey);
+    setCurrentPage(1);
+  }
+
   // Client-side category filtering if categories selected
   const filteredItems = React.useMemo(() => {
     if (selectedCategories.length === 0) return items;
@@ -115,7 +123,10 @@ export default function AdminPreOrdersPage() {
       : (meta?.total ?? totalProducts ?? filteredItems.length);
 
   const totalPages =
-    meta?.last_page || Math.max(1, Math.ceil(displayTotalPreOrders / itemsPerPage));
+    selectedCategories.length > 0
+      ? Math.max(1, Math.ceil(filteredItems.length / itemsPerPage))
+      : meta?.last_page ||
+        Math.max(1, Math.ceil(displayTotalPreOrders / itemsPerPage));
 
   // Selection handlers
   const handleToggleSelectAll = () => {
@@ -176,7 +187,8 @@ export default function AdminPreOrdersPage() {
           name: data.title,
           price: data.price,
           genres: data.categories,
-          status: "pre-order",
+          status: "listing",
+          is_pre_order: 1,
           is_preorder: true,
         },
         {
@@ -200,6 +212,8 @@ export default function AdminPreOrdersPage() {
         data: {
           name: item.title,
           status: "listing", // publishes it into the regular active storefront catalog!
+          is_pre_order: 0,
+          is_preorder: false,
         },
       });
       toast.success(`Game "${item.title}" berhasil dipublikasikan ke toko!`);

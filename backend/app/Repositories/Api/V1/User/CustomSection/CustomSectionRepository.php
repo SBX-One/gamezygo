@@ -17,8 +17,9 @@ class CustomSectionRepository implements CustomSectionRepositoryInterface
         $sections = CustomSection::query()
             ->where('is_active', true)
             ->with(['products' => function ($query) {
-                $query->whereNotIn('products.status', ['archive', 'archived', 'draft'])
+                $query->whereNotIn('products.status', ['archive', 'archived', 'draft', 'unlisted', 'delist'])
                     ->whereNull('products.archived_at')
+                    ->orderBy('custom_section_products.order_number', 'asc')
                     ->with('genreCategories');
             }])
             ->orderBy('order_number')
@@ -27,7 +28,7 @@ class CustomSectionRepository implements CustomSectionRepositoryInterface
         foreach ($sections as $section) {
             if ($section->display_type === 'auto') {
                 $query = Product::query()
-                    ->whereNotIn('status', ['archive', 'archived', 'draft'])
+                    ->whereNotIn('status', ['archive', 'archived', 'draft', 'unlisted', 'delist'])
                     ->whereNull('archived_at')
                     ->with('genreCategories');
 

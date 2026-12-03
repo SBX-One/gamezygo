@@ -22,8 +22,10 @@ class AdminCustomSectionUpdateRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => ['required_without:title', 'nullable', 'string', 'max:255'],
-            'title' => ['required_without:name', 'nullable', 'string', 'max:255'],
+            'name' => ['required_without_all:title,display_type,is_active', 'nullable', 'string', 'max:255'],
+            'title' => ['required_without_all:name,display_type,is_active', 'nullable', 'string', 'max:255'],
+            'is_active' => ['sometimes', 'boolean'],
+            'display_type' => ['sometimes', 'string', 'in:manual,auto'],
         ];
     }
 }

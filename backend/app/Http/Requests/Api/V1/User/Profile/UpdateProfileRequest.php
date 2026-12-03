@@ -18,30 +18,35 @@ class UpdateProfileRequest extends FormRequest
     }
 
     /**
+     * Prepare inputs before validation.
+     */
+    protected function prepareForValidation(): void
+    {
+        if ($this->has('phone') && is_string($this->input('phone'))) {
+            $cleaned = preg_replace('/[\s\-()]+/', '', trim($this->input('phone')));
+            $this->merge([
+                'phone' => $cleaned === '' ? null : $cleaned,
+            ]);
+        }
+    }
+
+    /**
      * Get the validation rules that apply to the request.
      *
      * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array
     {
-        $hasFile = $this->hasFile('avatar') || $this->hasFile('avatar_url') || $this->hasFile('profile_url');
+        $fileRule = ['nullable', 'file', 'mimes:jpeg,png,jpg,webp,gif,avif,svg', 'max:5120'];
+        $urlRule = ['nullable', 'string', 'max:2000'];
 
-        $rules = [
+        return [
             'name' => ['sometimes', 'required', 'string', 'max:255'],
             'phone' => ['nullable', 'string', 'regex:/^(\+?[0-9]{8,16})$/', 'max:20'],
-            'avatar_url' => ['nullable', 'string', 'max:1000'],
-            'profile_url' => ['nullable', 'string', 'max:1000'],
+            'avatar' => $this->hasFile('avatar') ? $fileRule : $urlRule,
+            'avatar_url' => $this->hasFile('avatar_url') ? $fileRule : $urlRule,
+            'profile_url' => $this->hasFile('profile_url') ? $fileRule : $urlRule,
         ];
-
-        if ($hasFile) {
-            $rules['avatar'] = ['nullable', 'file', 'image', 'mimes:jpeg,png,jpg,webp,gif', 'max:5120'];
-            $rules['avatar_url'] = ['nullable'];
-            $rules['profile_url'] = ['nullable'];
-        } else {
-            $rules['avatar'] = ['nullable', 'string', 'max:1000'];
-        }
-
-        return $rules;
     }
 
     /**

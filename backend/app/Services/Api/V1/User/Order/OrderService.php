@@ -133,7 +133,9 @@ class OrderService
         }
 
         if ($voucher->product_scope === 'specific_products') {
-            $productIds = $order->items->pluck('purchasable_id');
+            $productIds = $order->items
+                ->where('purchasable_type', Product::class)
+                ->pluck('purchasable_id');
             $isProductEligible = $voucher->products()->whereIn('products.id', $productIds)->exists();
             if (! $isProductEligible) {
                 throw new \DomainException('This voucher cannot be applied to the selected products.');
@@ -141,7 +143,8 @@ class OrderService
         }
 
         if ($voucher->min_purchase > 0 && $order->subtotal_price < $voucher->min_purchase) {
-            throw new \DomainException("Minimum purchase of {$voucher->min_purchase} is required to use this voucher.");
+            $formattedMinPurchase = 'IDR '.number_format((int) $voucher->min_purchase, 0, '.', ',');
+            throw new \DomainException("Minimum purchase of {$formattedMinPurchase} is required to use this voucher.");
         }
 
         // Calculate discount amount

@@ -7,6 +7,7 @@ use App\Http\Requests\Api\V1\User\Auth\LoginRequest;
 use App\Http\Requests\Api\V1\User\Auth\RegisterRequest;
 use App\Http\Resources\Api\V1\User\Auth\UserResource;
 use App\Services\Api\V1\User\Auth\AuthService;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -88,6 +89,11 @@ class AuthController extends Controller
                     'user' => new UserResource($result['user']),
                 ],
             ]);
+        } catch (AuthorizationException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 403);
         } catch (Throwable $e) {
             return response()->json([
                 'success' => false,

@@ -77,10 +77,23 @@ class SteamService
     {
         $name = (string) ($data['name'] ?? '');
         $description = strip_tags((string) ($data['detailed_description'] ?? $data['short_description'] ?? $data['about_the_game'] ?? ''));
-        $verticalImage = $appId > 0
-            ? "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{$appId}/library_600x900_2x.jpg"
-            : null;
-        $imageUrl = $verticalImage ?: (string) ($data['header_image'] ?? $data['capsule_image'] ?? "https://cdn.akamai.steamstatic.com/steam/apps/{$appId}/header.jpg");
+        $fallbackImage = (string) ($data['header_image'] ?? $data['capsule_image'] ?? "https://cdn.akamai.steamstatic.com/steam/apps/{$appId}/header.jpg");
+        $imageUrl = $fallbackImage;
+        if ($appId > 0) {
+            $verticalCandidate = "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{$appId}/library_600x900_2x.jpg";
+            if (! app()->environment('testing')) {
+                try {
+                    $headResponse = Http::timeout(3)->head($verticalCandidate);
+                    if ($headResponse->successful()) {
+                        $imageUrl = $verticalCandidate;
+                    }
+                } catch (Throwable) {
+                    // Fallback to header_image / capsule_image
+                }
+            } else {
+                $imageUrl = $verticalCandidate;
+            }
+        }
         $canonicalUrl = "https://store.steampowered.com/app/{$appId}/";
 
         // Pricing

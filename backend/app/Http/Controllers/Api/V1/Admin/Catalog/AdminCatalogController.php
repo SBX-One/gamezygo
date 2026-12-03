@@ -87,7 +87,7 @@ class AdminCatalogController extends Controller
      */
     public function store(AdminCatalogStoreRequest $request): JsonResponse
     {
-        $thumbnail = $request->file('thumbnail') ?? $request->input('thumbnail');
+        $thumbnail = $request->file('thumbnail') ?? $request->input('thumbnail') ?? $request->input('image_url');
         $product = $this->catalogService->storeProduct($request->validated(), $thumbnail);
 
         return response()->json([
@@ -124,7 +124,7 @@ class AdminCatalogController extends Controller
     public function update(AdminCatalogUpdateRequest $request, int|string $id): JsonResponse
     {
         try {
-            $thumbnail = $request->file('thumbnail') ?? $request->input('thumbnail');
+            $thumbnail = $request->file('thumbnail') ?? $request->input('thumbnail') ?? $request->input('image_url');
             $product = $this->catalogService->updateProduct($id, $request->validated(), $thumbnail);
 
             return response()->json([

@@ -4,6 +4,7 @@ namespace App\Repositories\Api\V1\Admin\Category;
 
 use App\Models\GenreCategory;
 use App\Repositories\Contracts\Api\V1\Admin\Category\AdminProductCategoryRepositoryInterface;
+use App\Services\Cache\RedisCacheService;
 use Illuminate\Support\Str;
 
 class AdminProductCategoryRepository implements AdminProductCategoryRepositoryInterface
@@ -77,6 +78,8 @@ class AdminProductCategoryRepository implements AdminProductCategoryRepositoryIn
             'description' => $data['description'] ?? null,
         ]);
 
+        app(RedisCacheService::class)->flushTags([RedisCacheService::TAG_PRODUCTS]);
+
         return $this->getCategoryById($cat->id);
     }
 
@@ -106,6 +109,8 @@ class AdminProductCategoryRepository implements AdminProductCategoryRepositoryIn
 
         $cat->save();
 
+        app(RedisCacheService::class)->flushTags([RedisCacheService::TAG_PRODUCTS]);
+
         return $this->getCategoryById($id);
     }
 
@@ -123,6 +128,8 @@ class AdminProductCategoryRepository implements AdminProductCategoryRepositoryIn
         $cat->subCategories()->delete();
         $cat->products()->detach();
         $cat->delete();
+
+        app(RedisCacheService::class)->flushTags([RedisCacheService::TAG_PRODUCTS]);
     }
 
     /**
@@ -215,6 +222,8 @@ class AdminProductCategoryRepository implements AdminProductCategoryRepositoryIn
             'description' => $data['description'] ?? null,
         ]);
 
+        app(RedisCacheService::class)->flushTags([RedisCacheService::TAG_PRODUCTS]);
+
         return $this->getSubCategoryById($sub->id);
     }
 
@@ -245,6 +254,8 @@ class AdminProductCategoryRepository implements AdminProductCategoryRepositoryIn
 
         $sub->save();
 
+        app(RedisCacheService::class)->flushTags([RedisCacheService::TAG_PRODUCTS]);
+
         return $this->getSubCategoryById($id);
     }
 
@@ -256,6 +267,8 @@ class AdminProductCategoryRepository implements AdminProductCategoryRepositoryIn
         $sub = GenreCategory::whereNotNull('parent_id')->findOrFail($id);
         $sub->products()->detach();
         $sub->delete();
+
+        app(RedisCacheService::class)->flushTags([RedisCacheService::TAG_PRODUCTS]);
     }
 
     /**

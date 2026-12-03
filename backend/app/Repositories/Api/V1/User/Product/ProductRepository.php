@@ -100,7 +100,7 @@ class ProductRepository implements ProductRepositoryInterface
     {
         return Product::query()
             ->where('slug', $slug)
-            ->whereNotIn('status', ['archive', 'archived', 'draft'])
+            ->whereNotIn('status', ['archive', 'archived', 'draft', 'unlisted', 'delist'])
             ->whereNull('archived_at')
             ->with([
                 'genreCategories',

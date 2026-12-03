@@ -4,12 +4,15 @@ namespace App\Repositories\Api\V1\Admin\Catalog;
 
 use App\Models\File;
 use App\Models\GenreCategory;
+use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductGameAccount;
 use App\Models\ProductInstruction;
 use App\Models\ProductLauncherCategory;
 use App\Models\ProductSpecificationRequirement;
 use App\Repositories\Contracts\Api\V1\Admin\Catalog\AdminCatalogRepositoryInterface;
+use App\Services\Cache\RedisCacheService;
+use App\Services\Mail\EmailDispatcherService;
 use App\Services\Storage\S3StorageService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\UploadedFile;
@@ -43,6 +46,11 @@ class AdminCatalogRepository implements AdminCatalogRepositoryInterface
             if (empty($filters['status'])) {
                 $query->where('status', '!=', 'archive')
                     ->whereNull('archived_at');
+            }
+
+            // Exclude pre-order products from regular /admin/catalog unless explicitly requested (BUG-080)
+            if (! array_key_exists('is_pre_order', $filters) || $filters['is_pre_order'] === null || $filters['is_pre_order'] === '') {
+                $query->where('is_pre_order', false);
             }
         }
 
@@ -244,6 +252,8 @@ class AdminCatalogRepository implements AdminCatalogRepositoryInterface
             // Thumbnail file
             $this->attachThumbnail($product, $thumbnail);
 
+            app(RedisCacheService::class)->flushTags([RedisCacheService::TAG_PRODUCTS]);
+
             return $this->findProduct($product->id) ?? $product;
         });
     }
@@ -256,8 +266,9 @@ class AdminCatalogRepository implements AdminCatalogRepositoryInterface
     public function updateProduct(Product $product, array $data, mixed $thumbnail = null): Product
     {
         $this->dropLegacyPostgresStatusCheck();
+        $wasPreOrder = (bool) $product->is_pre_order;
 
-        return DB::transaction(function () use ($product, $data, $thumbnail) {
+        $updatedProduct = DB::transaction(function () use ($product, $data, $thumbnail) {
             $updateData = [];
 
             if (! empty($data['name'])) {
@@ -309,6 +320,11 @@ class AdminCatalogRepository implements AdminCatalogRepositoryInterface
 
             if (! empty($updateData)) {
                 $product->update($updateData);
+
+                // Remove product from customer carts if de-listed, archived, or drafted (BUG-014)
+                if (isset($updateData['status']) && in_array($updateData['status'], ['archive', 'archived', 'draft', 'unlisted', 'delist'], true)) {
+                    $product->usersCart()->detach();
+                }
             }
 
             // Categories
@@ -356,6 +372,36 @@ class AdminCatalogRepository implements AdminCatalogRepositoryInterface
 
             return $this->findProduct($product->id) ?? $product;
         });
+
+        app(RedisCacheService::class)->flushTags([RedisCacheService::TAG_PRODUCTS]);
+
+        // Notify paid pre-order buyers when pre-order transitions to released/listed with credentials (BUG-059)
+        if ($wasPreOrder && ! $updatedProduct->is_pre_order && in_array($updatedProduct->status, ['listing', 'published'], true)) {
+            $account = $updatedProduct->gameAccount;
+            if ($account) {
+                $paidOrders = Order::whereIn('status', ['paid', 'settled', 'completed'])
+                    ->whereHas('items', function ($q) use ($updatedProduct) {
+                        $q->where('purchasable_type', Product::class)
+                            ->where('purchasable_id', $updatedProduct->id);
+                    })
+                    ->with(['user', 'items.purchasable'])
+                    ->get();
+
+                $credentialsPayload = [[
+                    'game_title' => $updatedProduct->name,
+                    'username' => $account->username,
+                    'password' => $account->password,
+                    'access_token' => null,
+                ]];
+
+                $dispatcher = app(EmailDispatcherService::class);
+                foreach ($paidOrders as $paidOrder) {
+                    $dispatcher->sendOrderDeliveryNow($paidOrder, $credentialsPayload);
+                }
+            }
+        }
+
+        return $updatedProduct;
     }
 
     /**

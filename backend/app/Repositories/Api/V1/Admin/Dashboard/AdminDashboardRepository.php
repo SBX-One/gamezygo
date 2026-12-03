@@ -155,6 +155,7 @@ class AdminDashboardRepository implements AdminDashboardRepositoryInterface
     {
         $products = Product::query()
             ->withCount(['orderItems as total' => function ($query) use ($currentRange) {
+                $query->whereHas('order', fn ($q) => $q->whereIn('status', ['paid', 'settled', 'completed']));
                 if ($currentRange) {
                     $query->whereBetween('created_at', $currentRange);
                 }
@@ -165,7 +166,9 @@ class AdminDashboardRepository implements AdminDashboardRepositoryInterface
 
         if ($products->sum('total') === 0 && $currentRange !== null) {
             $allTimeProducts = Product::query()
-                ->withCount('orderItems as total')
+                ->withCount(['orderItems as total' => function ($query) {
+                    $query->whereHas('order', fn ($q) => $q->whereIn('status', ['paid', 'settled', 'completed']));
+                }])
                 ->orderByDesc('total')
                 ->limit($limit)
                 ->get();

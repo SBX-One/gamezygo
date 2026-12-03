@@ -600,11 +600,7 @@ class AdminRevenueRepository implements AdminRevenueRepositoryInterface
             ->get();
 
         $itemsData = $items->map(function ($product) {
-            $status = match ($product->status) {
-                'draft' => 'pending',
-                'archive' => 'inactive',
-                default => 'active',
-            };
+            $status = $product->is_pre_order ? 'PO' : 'Listed';
 
             return [
                 'id' => $product->id,
@@ -613,6 +609,7 @@ class AdminRevenueRepository implements AdminRevenueRepositoryInterface
                 'total_revenue' => (int) ($product->total_revenue ?? 0),
                 'date' => $product->updated_at ? $product->updated_at->toIso8601String() : now()->toIso8601String(),
                 'status' => $status,
+                'is_pre_order' => (bool) $product->is_pre_order,
             ];
         })->values()->all();
 

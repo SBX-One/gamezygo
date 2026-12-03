@@ -165,6 +165,11 @@ class AdminReviewRepository implements AdminReviewRepositoryInterface
         $review = Review::findOrFail($id);
         $review->update(['status' => $status]);
 
+        app(RedisCacheService::class)->flushTags([
+            RedisCacheService::TAG_REVIEWS,
+            RedisCacheService::TAG_PRODUCTS,
+        ]);
+
         return [
             'id' => $review->id,
             'status' => $review->status,
@@ -187,6 +192,11 @@ class AdminReviewRepository implements AdminReviewRepositoryInterface
             'message' => trim($message),
         ]);
 
+        app(RedisCacheService::class)->flushTags([
+            RedisCacheService::TAG_REVIEWS,
+            RedisCacheService::TAG_PRODUCTS,
+        ]);
+
         return [
             'id' => $reply->id,
             'review_id' => $reply->review_id,
@@ -206,6 +216,11 @@ class AdminReviewRepository implements AdminReviewRepositoryInterface
         $review = Review::findOrFail($id);
         $review->replies()->delete();
         $review->delete();
+
+        app(RedisCacheService::class)->flushTags([
+            RedisCacheService::TAG_REVIEWS,
+            RedisCacheService::TAG_PRODUCTS,
+        ]);
     }
 
     /**

@@ -26,7 +26,7 @@ use Illuminate\Support\Facades\Route;
 | These endpoints are publicly accessible by guests. They do NOT carry
 | the 'user' prefix because they are public storefront/catalog resources.
 */
-Route::group([], function () {
+Route::middleware(['throttle:api'])->group(function () {
     // Products catalog
     Route::controller(ProductController::class)
         ->prefix('products')
@@ -170,6 +170,8 @@ Route::prefix('user')
                 Route::get('/mine', 'userRequests')->name('mine');
                 Route::get('/user', 'userRequests')->name('user');
                 Route::post('', 'store')->name('store');
+                Route::post('/{id}/vote', 'vote')->name('vote')->whereNumber('id');
+                Route::delete('/{id}/vote', 'unvote')->name('unvote')->whereNumber('id');
                 Route::delete('/{id}', 'destroy')->name('destroy');
             });
 

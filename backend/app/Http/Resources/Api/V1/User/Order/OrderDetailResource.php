@@ -35,7 +35,10 @@ class OrderDetailResource extends JsonResource
                     'product' => $isProduct ? [
                         'id' => $purchasable->id,
                         'name' => $purchasable->name,
+                        'slug' => $purchasable->slug,
                         'thumbnail' => $purchasable->thumbnail,
+                        'status' => (string) $purchasable->status,
+                        'is_pre_order' => (bool) $purchasable->is_pre_order,
                     ] : null,
                     'subscription_plan' => $isSubscription ? [
                         'id' => $purchasable->id,

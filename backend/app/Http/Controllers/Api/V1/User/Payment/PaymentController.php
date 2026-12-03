@@ -8,6 +8,7 @@ use App\Http\Resources\Api\V1\User\Order\OrderDetailResource;
 use App\Http\Resources\Api\V1\User\Payment\PaymentResource;
 use App\Services\Api\V1\User\Payment\PaymentService;
 use DomainException;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -45,6 +46,12 @@ class PaymentController extends Controller
                 'message' => 'Payment created successfully',
                 'data' => (new PaymentResource($payment, $gateway))->resolve(),
             ], 200);
+        } catch (AuthorizationException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+                'data' => null,
+            ], 403);
         } catch (ModelNotFoundException) {
             return response()->json([
                 'success' => false,
@@ -84,6 +91,12 @@ class PaymentController extends Controller
                 'message' => 'Order retrieved successfully',
                 'data' => (new OrderDetailResource($order))->resolve(),
             ], 200);
+        } catch (AuthorizationException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+                'data' => null,
+            ], 403);
         } catch (ModelNotFoundException) {
             return response()->json([
                 'success' => false,

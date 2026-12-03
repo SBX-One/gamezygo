@@ -32,6 +32,8 @@ class AddToCartResource extends JsonResource
             'price' => $price,
             'discount_price' => $discountPrice,
             'discount' => $discount,
+            'status' => (string) ($product?->status ?? 'listing'),
+            'is_pre_order' => (bool) ($product?->is_pre_order ?? false),
             'quantity' => 1,
         ];
     }

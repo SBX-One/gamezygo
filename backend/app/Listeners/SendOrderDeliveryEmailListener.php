@@ -5,17 +5,14 @@ namespace App\Listeners;
 use App\Events\OrderFulfilledEvent;
 use App\Mail\OrderDeliveryMail;
 use App\Models\GameCredential;
-use Illuminate\Contracts\Queue\ShouldQueue;
-use Illuminate\Queue\InteractsWithQueue;
+use App\Models\Product;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
 
-class SendOrderDeliveryEmailListener implements ShouldQueue
+class SendOrderDeliveryEmailListener
 {
-    use InteractsWithQueue;
-
     /**
      * Handle the event.
      */
@@ -48,6 +45,23 @@ class SendOrderDeliveryEmailListener implements ShouldQueue
                     'access_token' => $cred->access_token ? $this->safeDecrypt($cred->access_token) : null,
                 ];
             })->all();
+
+            // Fallback to shared ProductGameAccount if no per-order GameCredential row was allocated
+            if (empty($credentials)) {
+                foreach ($order->items as $item) {
+                    if ($item->purchasable instanceof Product && ! $item->purchasable->is_pre_order) {
+                        $account = $item->purchasable->gameAccount;
+                        if ($account) {
+                            $credentials[] = [
+                                'game_title' => $item->purchasable->name,
+                                'username' => $account->username,
+                                'password' => $account->password,
+                                'access_token' => null,
+                            ];
+                        }
+                    }
+                }
+            }
         }
 
         try {

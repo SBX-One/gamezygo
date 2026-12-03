@@ -4,6 +4,7 @@ namespace App\Services\Api\V1\User\Auth;
 
 use App\Repositories\Contracts\Api\V1\User\Auth\AuthRepositoryInterface;
 use Exception;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Http;
 use Laravel\Socialite\Facades\Socialite;
 
@@ -68,6 +69,11 @@ class AuthService
         auth('api')->setTTL(self::TOKEN_TTL_MINUTES);
         $token = auth('api')->refresh();
         $user = auth('api')->user();
+
+        if ($user && $user->status === 'banned') {
+            auth('api')->logout();
+            throw new AuthorizationException('Your account has been banned. Please contact support.');
+        }
 
         return [
             'user' => $user,

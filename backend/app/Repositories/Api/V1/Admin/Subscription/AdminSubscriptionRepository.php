@@ -100,10 +100,13 @@ class AdminSubscriptionRepository implements AdminSubscriptionRepositoryInterfac
                 'plan' => [
                     'id' => $sub->subscriptionPlan?->id ?? 0,
                     'name' => $sub->subscriptionPlan?->name ?? '-',
+                    'duration_days' => (int) ($sub->subscriptionPlan?->duration_days ?? 0),
+                    'duration_months' => $sub->subscriptionPlan ? max(1, (int) round($sub->subscriptionPlan->duration_days / 30)) : 0,
                 ],
                 'status' => (string) $sub->status,
                 'created_at' => $sub->created_at ? $sub->created_at->toIso8601String() : null,
                 'expires_at' => $sub->expired_at ? $sub->expired_at->toIso8601String() : null,
+                'expired_at' => $sub->expired_at ? $sub->expired_at->toIso8601String() : null,
             ];
         })->values()->all();
 

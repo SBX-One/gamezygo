@@ -68,8 +68,13 @@ class ProfileService
      */
     public function updateProfile(User $user, array $data, ?UploadedFile $avatarFile = null): User
     {
-        if (! $avatarFile && isset($data['avatar']) && $data['avatar'] instanceof UploadedFile) {
-            $avatarFile = $data['avatar'];
+        if (! $avatarFile) {
+            foreach (['avatar', 'avatar_url', 'profile_url'] as $field) {
+                if (isset($data[$field]) && $data[$field] instanceof UploadedFile) {
+                    $avatarFile = $data[$field];
+                    break;
+                }
+            }
         }
 
         $updateData = [];
@@ -87,7 +92,7 @@ class ProfileService
 
             $existingAvatar = $user->avatar()->first();
             if ($existingAvatar) {
-                if ($existingAvatar->file_path && Storage::disk('public')->exists($existingAvatar->file_path)) {
+                if ($existingAvatar->file_path && ! filter_var($existingAvatar->file_path, FILTER_VALIDATE_URL) && Storage::disk('public')->exists($existingAvatar->file_path)) {
                     Storage::disk('public')->delete($existingAvatar->file_path);
                 }
                 $existingAvatar->update([
@@ -111,7 +116,7 @@ class ProfileService
             if ($url !== null) {
                 $existingAvatar = $user->avatar()->first();
                 if ($existingAvatar) {
-                    if ($existingAvatar->file_path && Storage::disk('public')->exists($existingAvatar->file_path)) {
+                    if ($existingAvatar->file_path && ! filter_var($existingAvatar->file_path, FILTER_VALIDATE_URL) && Storage::disk('public')->exists($existingAvatar->file_path)) {
                         Storage::disk('public')->delete($existingAvatar->file_path);
                     }
                     $existingAvatar->delete();

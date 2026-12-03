@@ -72,6 +72,14 @@ class ProductService
     {
         $product = $this->productRepository->findBySlug($slug);
 
+        if (! $product && is_numeric($slug)) {
+            $product = Product::query()
+                ->where('id', (int) $slug)
+                ->whereNotIn('status', ['archive', 'archived', 'draft', 'unlisted', 'delist'])
+                ->whereNull('archived_at')
+                ->first();
+        }
+
         if (! $product) {
             throw new ModelNotFoundException('Product not found');
         }
@@ -92,11 +100,22 @@ class ProductService
 
         $gameAccount = $this->productRepository->getGameAccount($product);
 
-        if (! $gameAccount) {
-            throw new ModelNotFoundException('Game credentials not available for this product');
+        if ($gameAccount) {
+            return $gameAccount;
         }
 
-        return $gameAccount;
+        // Fallback for active bundle/subscription games: return an available GameCredential if ProductGameAccount is absent (BUG-086)
+        if ($product->is_subscription_supported && $user->subscriptions()->where('status', 'active')->where('expired_at', '>', now())->exists()) {
+            $availableCred = GameCredential::where('product_id', $product->id)
+                ->where('status', GameCredential::STATUS_AVAILABLE)
+                ->first();
+
+            if ($availableCred) {
+                return $availableCred;
+            }
+        }
+
+        throw new ModelNotFoundException('Game credentials not available for this product');
     }
 
     /**

@@ -273,4 +273,84 @@ class GameRequestRepository implements GameRequestRepositoryInterface
 
         return $deleted;
     }
+
+    /**
+     * Check if a user has voted/requested a specific game request.
+     */
+    public function hasUserVoted(User $user, GameRequest $gameRequest): bool
+    {
+        if ($gameRequest->user_id === $user->id) {
+            return true;
+        }
+
+        if (Schema::hasTable('game_request_users')) {
+            return DB::table('game_request_users')
+                ->where('game_request_id', $gameRequest->id)
+                ->where('user_id', $user->id)
+                ->exists();
+        }
+
+        return false;
+    }
+
+    /**
+     * Add user upvote to an existing game request.
+     */
+    public function voteRequest(User $user, GameRequest $gameRequest): GameRequest
+    {
+        if ($this->hasUserVoted($user, $gameRequest)) {
+            throw ValidationException::withMessages([
+                'vote' => 'You have already upvoted this game request.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($user, $gameRequest) {
+            if (Schema::hasTable('game_request_users')) {
+                DB::table('game_request_users')->insertOrIgnore([
+                    'game_request_id' => $gameRequest->id,
+                    'user_id' => $user->id,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            }
+
+            $gameRequest->increment('request_count');
+            $gameRequest->update(['last_requested_at' => now()]);
+
+            return $gameRequest->fresh();
+        });
+    }
+
+    /**
+     * Remove user upvote from an existing game request.
+     */
+    public function unvoteRequest(User $user, GameRequest $gameRequest): GameRequest
+    {
+        if ($gameRequest->user_id === $user->id) {
+            throw ValidationException::withMessages([
+                'vote' => 'The original submitter cannot unvote their own request.',
+            ]);
+        }
+
+        if (! $this->hasUserVoted($user, $gameRequest)) {
+            throw ValidationException::withMessages([
+                'vote' => 'You have not upvoted this game request.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($user, $gameRequest) {
+            if (Schema::hasTable('game_request_users')) {
+                DB::table('game_request_users')
+                    ->where('game_request_id', $gameRequest->id)
+                    ->where('user_id', $user->id)
+                    ->delete();
+            }
+
+            if ($gameRequest->request_count > 1) {
+                $gameRequest->decrement('request_count');
+            }
+
+            return $gameRequest->fresh();
+        });
+    }
 }

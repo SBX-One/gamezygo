@@ -2,6 +2,8 @@
 
 namespace Database\Seeders;
 
+use App\Models\Product;
+use App\Models\ProductGameAccount;
 use Illuminate\Database\Seeder;
 
 class ProductGameAccountSeeder extends Seeder
@@ -11,6 +13,16 @@ class ProductGameAccountSeeder extends Seeder
      */
     public function run(): void
     {
-        // Automatically created during ProductSeeder via ProductFactory afterCreating hook
+        // Ensure every non-pre-order product has at least one shared ProductGameAccount (BUG-086)
+        $productsWithoutAccounts = Product::query()
+            ->where('is_pre_order', false)
+            ->doesntHave('gameAccounts')
+            ->get();
+
+        foreach ($productsWithoutAccounts as $product) {
+            ProductGameAccount::factory()->create([
+                'product_id' => $product->id,
+            ]);
+        }
     }
 }

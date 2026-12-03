@@ -21,9 +21,9 @@ class CartService
     {
         $rawItems = $this->cartRepository->getUserCart($user);
 
-        // Auto-prune archived or draft items from cart
+        // Auto-prune archived, draft, or de-listed items from cart
         $archivedItemIds = $rawItems->filter(function ($item) {
-            return in_array($item->status, ['archive', 'archived', 'draft'], true) || ! empty($item->archived_at);
+            return in_array($item->status, ['archive', 'archived', 'draft', 'unlisted', 'delist'], true) || ! empty($item->archived_at);
         })->pluck('id')->all();
 
         if (! empty($archivedItemIds)) {
@@ -76,7 +76,7 @@ class CartService
             throw new ModelNotFoundException('Product not found');
         }
 
-        if (in_array($product->status, ['archive', 'archived', 'draft'], true) || ! empty($product->archived_at)) {
+        if (in_array($product->status, ['archive', 'archived', 'draft', 'unlisted', 'delist'], true) || ! empty($product->archived_at)) {
             throw new DomainException('Product is currently unavailable.');
         }
 

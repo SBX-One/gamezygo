@@ -90,7 +90,7 @@ class PaymentRepository implements PaymentRepositoryInterface
      */
     public function fulfillOrder(Payment $payment): Order
     {
-        return DB::transaction(function () use ($payment) {
+        $freshOrder = DB::transaction(function () use ($payment) {
             $now = now();
 
             $payment->update([
@@ -145,7 +145,7 @@ class PaymentRepository implements PaymentRepositoryInterface
                 }
             }
 
-            $freshOrder = $order->fresh([
+            return $order->fresh([
                 'items.purchasable' => function (MorphTo $morphTo) {
                     $morphTo->morphWith([
                         Product::class => ['files'],
@@ -154,11 +154,11 @@ class PaymentRepository implements PaymentRepositoryInterface
                 'payment',
                 'user',
             ]);
-
-            // Dispatch order delivery email via event
-            event(new OrderFulfilledEvent($freshOrder));
-
-            return $freshOrder;
         });
+
+        // Dispatch order delivery email AFTER DB transaction commits (BUG-060)
+        event(new OrderFulfilledEvent($freshOrder));
+
+        return $freshOrder;
     }
 }

@@ -15,7 +15,7 @@ class CreateOrderRequest extends FormRequest
     public function authorize(): bool
     {
         $user = $this->user();
-        if ($user && $user->status === 'suspended') {
+        if ($user && in_array($user->status, ['suspended', 'suspend'], true)) {
             return false;
         }
 

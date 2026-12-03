@@ -7,6 +7,8 @@ use App\Models\Payment;
 use App\Models\Product;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use RuntimeException;
+use Throwable;
 
 class MidtransService
 {
@@ -45,16 +47,23 @@ class MidtransService
 
     /**
      * Create a Snap payment transaction on Midtrans.
+     *
+     * @throws RuntimeException
      */
-    public function createSnapTransaction(Order $order, Payment $payment): ?array
+    public function createSnapTransaction(Order $order, Payment $payment): array
     {
         $payload = $this->buildSnapPayload($order, $payment);
 
-        if (empty($this->serverKey) || app()->environment('testing')) {
+        if (app()->environment('testing')) {
             return [
                 'token' => 'mock-snap-token-'.$payment->gateway_reference,
                 'redirect_url' => 'https://app.sandbox.midtrans.com/snap/v2/vtweb/mock-'.$payment->gateway_reference,
             ];
+        }
+
+        if (empty($this->serverKey)) {
+            Log::error('Midtrans Snap Creation Failed: MIDTRANS_SERVER_KEY is empty.');
+            throw new RuntimeException('Payment gateway is not configured (missing Midtrans server key).');
         }
 
         try {
@@ -64,19 +73,36 @@ class MidtransService
                 ->post($this->getSnapBaseUrl().'/transactions', $payload);
 
             if ($response->successful()) {
-                return $response->json();
+                $json = $response->json();
+                if (! empty($json['token'])) {
+                    return $json;
+                }
+
+                Log::warning('Midtrans Snap Creation Failed: Missing token in response', [
+                    'status' => $response->status(),
+                    'body' => $response->body(),
+                ]);
+
+                throw new RuntimeException('Payment gateway returned an invalid response (missing snap_token).');
             }
+
+            $errorMessages = $response->json('error_messages');
+            $detail = is_array($errorMessages) ? implode('; ', $errorMessages) : $response->body();
 
             Log::warning('Midtrans Snap Creation Failed', [
                 'status' => $response->status(),
                 'body' => $response->body(),
+                'snap_url' => $this->getSnapBaseUrl().'/transactions',
+                'is_production' => $this->isProduction,
             ]);
 
-            return null;
-        } catch (\Throwable $e) {
+            throw new RuntimeException("Failed to create Midtrans payment token (HTTP {$response->status()}): {$detail}");
+        } catch (RuntimeException $e) {
+            throw $e;
+        } catch (Throwable $e) {
             Log::error('Midtrans Exception: '.$e->getMessage());
 
-            return null;
+            throw new RuntimeException('Payment gateway communication error: '.$e->getMessage(), 0, $e);
         }
     }
 
@@ -100,7 +126,7 @@ class MidtransService
             }
 
             return null;
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             Log::error('Midtrans Status Check Exception: '.$e->getMessage());
 
             return null;

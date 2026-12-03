@@ -5,6 +5,7 @@ namespace App\Repositories\Api\V1\Admin\CustomSection;
 use App\Models\CustomSection;
 use App\Models\Product;
 use App\Repositories\Contracts\Api\V1\Admin\CustomSection\AdminCustomSectionRepositoryInterface;
+use App\Services\Cache\RedisCacheService;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -104,7 +105,12 @@ class AdminCustomSectionRepository implements AdminCustomSectionRepositoryInterf
             $section->is_active = (bool) $data['is_active'];
         }
 
+        if (isset($data['display_type']) && in_array($data['display_type'], ['manual', 'auto'], true)) {
+            $section->display_type = $data['display_type'];
+        }
+
         $section->save();
+        $this->clearSectionCache();
 
         return $section;
     }
@@ -117,7 +123,10 @@ class AdminCustomSectionRepository implements AdminCustomSectionRepositoryInterf
         $section = CustomSection::findOrFail($id);
         $section->products()->detach();
 
-        return (bool) $section->delete();
+        $deleted = (bool) $section->delete();
+        $this->clearSectionCache();
+
+        return $deleted;
     }
 
     /**
@@ -142,6 +151,8 @@ class AdminCustomSectionRepository implements AdminCustomSectionRepositoryInterf
                 'sort_order' => $sortOrder,
             ];
         }
+
+        $this->clearSectionCache();
 
         return $result;
     }
@@ -277,6 +288,11 @@ class AdminCustomSectionRepository implements AdminCustomSectionRepositoryInterf
             }
         }
 
+        if ($section->display_type !== 'manual') {
+            $section->update(['display_type' => 'manual']);
+        }
+        $this->clearSectionCache();
+
         $totalProducts = DB::table('custom_section_products')
             ->where('custom_section_id', $section->id)
             ->count();
@@ -298,6 +314,11 @@ class AdminCustomSectionRepository implements AdminCustomSectionRepositoryInterf
         $section = CustomSection::findOrFail($sectionId);
         $section->products()->detach($productId);
 
+        if ($section->display_type !== 'manual') {
+            $section->update(['display_type' => 'manual']);
+        }
+        $this->clearSectionCache();
+
         $totalProducts = DB::table('custom_section_products')
             ->where('custom_section_id', $section->id)
             ->count();
@@ -318,6 +339,11 @@ class AdminCustomSectionRepository implements AdminCustomSectionRepositoryInterf
     {
         $section = CustomSection::findOrFail($sectionId);
         $section->products()->detach();
+
+        if ($section->display_type !== 'manual') {
+            $section->update(['display_type' => 'manual']);
+        }
+        $this->clearSectionCache();
 
         return [
             'section_id' => (int) $section->id,
@@ -353,9 +379,24 @@ class AdminCustomSectionRepository implements AdminCustomSectionRepositoryInterf
             ];
         }
 
+        if ($section->display_type !== 'manual') {
+            $section->update(['display_type' => 'manual']);
+        }
+        $this->clearSectionCache();
+
         return [
             'section_id' => (int) $section->id,
             'products' => $products,
         ];
+    }
+
+    /**
+     * Invalidate active custom sections cache across both tagged (Redis) and non-tagged drivers.
+     */
+    protected function clearSectionCache(): void
+    {
+        $cache = app(RedisCacheService::class);
+        $cache->forget('custom_sections:active');
+        $cache->flushTags([RedisCacheService::TAG_CUSTOM_SECTIONS]);
     }
 }

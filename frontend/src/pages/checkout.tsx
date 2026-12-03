@@ -111,7 +111,8 @@ export default function CheckoutPage() {
   const liveAccountStatus = String(
     userProfileRes?.data?.status || authUser?.status || "active"
   ).toLowerCase();
-  const isAccountSuspended = liveAccountStatus === "suspended";
+  const isAccountSuspended =
+    liveAccountStatus === "suspended" || liveAccountStatus === "suspend";
 
   React.useEffect(() => {
     const serverStatus = userProfileRes?.data?.status;
@@ -417,19 +418,22 @@ export default function CheckoutPage() {
     return () => clearInterval(interval);
   }, [qrisModalData?.expiredAt]);
 
-  // Toast feedback state
+  // Bottom-right toast feedback state (single toast source on checkout)
   const [toastMessage, setToastMessage] = React.useState<{
     type: "success" | "error";
     title: string;
     description: string;
   } | null>(null);
 
-  const showToast = (type: "success" | "error", title: string, description: string) => {
-    setToastMessage({ type, title, description });
-    setTimeout(() => {
-      setToastMessage(null);
-    }, 3500);
-  };
+  const showToast = React.useCallback(
+    (type: "success" | "error", title: string, description: string) => {
+      setToastMessage({ type, title, description });
+      setTimeout(() => {
+        setToastMessage(null);
+      }, 3500);
+    },
+    []
+  );
 
   // Watch payment status updates via Realtime SSE & Polling Fallback
   React.useEffect(() => {
@@ -692,6 +696,7 @@ export default function CheckoutPage() {
     let targetOrderNumber = activeOrderNumber;
     let primaryGatewayRef = "";
     let primarySnapToken = "";
+    let hasCalledPrimaryPayment = false;
 
     const createdOrdersList: Array<{
       orderId: string;
@@ -793,6 +798,9 @@ export default function CheckoutPage() {
 
             let gRef = "";
             try {
+              if (oId === targetOrderId) {
+                hasCalledPrimaryPayment = true;
+              }
               const payRes = await createPaymentMutation.mutateAsync({
                 orderId: oId,
                 paymentMethod: "midtrans",
@@ -882,9 +890,10 @@ export default function CheckoutPage() {
         let snapToken = primarySnapToken;
         let gatewayRef = primaryGatewayRef;
 
-        // Call Laravel backend payment endpoint to link primary order if not already obtained
-        if (!snapToken) {
+        // Call Laravel backend payment endpoint to link primary order if not already called
+        if (!snapToken && !hasCalledPrimaryPayment) {
           try {
+            hasCalledPrimaryPayment = true;
             const paymentRes = await createPaymentMutation.mutateAsync({
               orderId: targetOrderId,
               paymentMethod: "midtrans",
@@ -1347,9 +1356,25 @@ export default function CheckoutPage() {
                     key={`checkout-item-${item.id}-${idx}`}
                     className="w-full bg-surface-secondary-default rounded-lg p-2 flex items-center gap-4 transition-all duration-150 hover:border-white/10 select-none"
                   >
-                    {/* Thumbnail Cover Game */}
+                    {/* Thumbnail Cover Game / Subscription Bundle Badge */}
                     <div className="w-16.25 h-17.5 rounded-md overflow-hidden shrink-0 bg-deep-blue-950 relative flex items-center justify-center">
-                      {item.imageSrc ? (
+                      {item.itemType === "subscription" || String(item.id).startsWith("sub-") ? (
+                        <div className="w-full h-full border border-indigo-400/30 flex flex-col items-center justify-center gap-1 text-indigo-200">
+                          <svg
+                            className="w-6 h-6 text-indigo-300"
+                            fill="none"
+                            viewBox="0 0 24 24"
+                            stroke="currentColor"
+                            strokeWidth="1.8"
+                          >
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z"
+                            />
+                          </svg>
+                        </div>
+                      ) : item.imageSrc ? (
                         <Image
                           src={item.imageSrc}
                           alt={item.title}
@@ -1693,7 +1718,7 @@ export default function CheckoutPage() {
           </div>
         )}
 
-        {/* Toast Feedback Notification */}
+        {/* Toast Feedback Notification (Bottom-Right) */}
         {toastMessage && (
           <div className="fixed top-4 left-4 right-4 md:top-auto md:left-auto md:bottom-6 md:right-6 z-50 md:w-auto md:min-w-80 md:max-w-105 animate-fade-in">
             <Toast

@@ -776,7 +776,7 @@ export default function GameCredentialPage() {
                   </h1>
 
                   {/* Description (scrollable when long so price & credentials stay visible) */}
-                  <div className="max-h-44 sm:max-h-52 overflow-y-auto pr-2 [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.35)_transparent]">
+                  <div className="max-h-44 sm:max-h-52 overflow-y-auto pr-2 visible-thin-scrollbar">
                     <p className="text-body-sm text-gray-400 leading-relaxed whitespace-pre-line wrap-break-word">
                       {gameDescription}
                     </p>

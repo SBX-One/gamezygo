@@ -777,8 +777,7 @@ export default function BundlePage() {
     const planNumericId = plan.numericId || Number(plan.id.replace(/\D/g, "")) || 1;
     const planItemId = `sub-${planNumericId}`;
     const planTitle = `Paket Langganan ${plan.title}`;
-    const coverImage =
-      "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/271590/library_600x900_2x.jpg";
+    const coverImage = "";
 
     // 1. Reset stale previous checkout order details before direct bundle checkout
     clearOrderDetails();

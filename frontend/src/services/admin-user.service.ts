@@ -78,7 +78,7 @@ function mapLoginType(raw?: unknown): UserLoginType {
 
 function mapUserStatus(raw?: unknown): UserStatus {
   const val = String(raw ?? "active").toLowerCase();
-  if (val === "suspended") return "Suspended";
+  if (val === "suspended" || val === "suspend") return "Suspended";
   if (val === "banned") return "Banned";
   if (val === "pending" || val === "inactive") return "Pending";
   return "Active";
@@ -291,13 +291,38 @@ export const adminUserService = {
     const targetId = toBackendUserId(id);
     const normalized = status.toLowerCase();
     if (normalized === "suspended") {
-      const response = await apiClient.post<{
-        success: boolean;
-        data: { id: string; status: UserStatus };
-      }>(`/admin/users/${targetId}/suspend`, {
-        reason: "Suspended by admin",
-      });
-      return response.data;
+      const suspendedUntil = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
+        .toISOString()
+        .split("T")[0];
+      try {
+        const response = await apiClient.post<{
+          success: boolean;
+          data: { id: string; status: UserStatus };
+        }>(`/admin/users/${targetId}/suspend`, {
+          reason: "Suspended by admin",
+          suspended_until: suspendedUntil,
+        });
+        return response.data;
+      } catch {
+        // Fallback when /suspend fails (e.g., server DB ENUM only allows 'suspend' or lacks suspend_* columns)
+        try {
+          const fallbackRes = await apiClient.patch<{
+            success: boolean;
+            data: { id: string; status: UserStatus };
+          }>(`/admin/users/${targetId}/status`, {
+            status: "suspend",
+          });
+          return fallbackRes.data;
+        } catch {
+          const fallbackSuspendedRes = await apiClient.patch<{
+            success: boolean;
+            data: { id: string; status: UserStatus };
+          }>(`/admin/users/${targetId}/status`, {
+            status: "suspended",
+          });
+          return fallbackSuspendedRes.data;
+        }
+      }
     }
 
     const response = await apiClient.patch<{

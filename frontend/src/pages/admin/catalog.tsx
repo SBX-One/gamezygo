@@ -8,7 +8,6 @@ import {
   AdminCatalogActionButtons,
   AdminCatalogTable,
   AdminCatalogAddModal,
-  AdminCatalogBulkUploadModal,
   AdminCatalogDeleteModal,
 } from "@/features/admin/components/catalog";
 import {
@@ -37,7 +36,6 @@ export default function AdminCatalogPage() {
   );
   const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
   const [isAddModalOpen, setIsAddModalOpen] = React.useState(false);
-  const [isBulkUploadModalOpen, setIsBulkUploadModalOpen] = React.useState(false);
   const [isExportingCsv, setIsExportingCsv] = React.useState(false);
   const [editingItem, setEditingItem] = React.useState<AdminCatalogItem | null>(null);
   const [deleteModalState, setDeleteModalState] = React.useState<{
@@ -383,12 +381,11 @@ export default function AdminCatalogPage() {
         onReload={() => refetch()}
       >
         <div className="space-y-6">
-          {/* 1. Action Buttons (View Archived, Edit Section, PO Management, Import CSV, Export CSV) */}
+          {/* 1. Action Buttons (View Archived, Edit Section, PO Management, Export CSV) */}
           <AdminCatalogActionButtons
             onViewArchived={() => router.push("/admin/catalog/archived")}
             onEditProductSection={() => router.push("/admin/catalog/section")}
             onPoManagement={() => router.push("/admin/pre-orders")}
-            onBulkImport={() => setIsBulkUploadModalOpen(true)}
             onExportCsv={handleExportCsv}
             isExportingCsv={isExportingCsv}
           />
@@ -444,12 +441,6 @@ export default function AdminCatalogPage() {
             setEditingItem(null);
           }}
           onSave={handleSaveItem}
-        />
-
-        {/* Bulk Import CSV Modal (BUG-009) */}
-        <AdminCatalogBulkUploadModal
-          isOpen={isBulkUploadModalOpen}
-          onClose={() => setIsBulkUploadModalOpen(false)}
         />
 
         {/* Delete Confirmation Modal */}

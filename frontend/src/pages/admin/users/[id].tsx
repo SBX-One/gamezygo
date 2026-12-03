@@ -84,9 +84,18 @@ export default function AdminUserDetailPage() {
         id: userId,
         status: "Suspended",
       });
-      toast.success(`Akun ${user.email} berhasil di-suspend.`, "Status Akun");
-    } catch {
-      toast.error("Gagal meng-suspend akun.", "Gagal");
+      toast.success(
+        `Akun ${user.email} berhasil di-suspend dan tidak dapat melakukan transaksi.`,
+        "Akun Di-Suspend"
+      );
+    } catch (err: unknown) {
+      const rawMsg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message || "";
+      const safeMsg =
+        rawMsg && !/sqlstate|unknown column|connection:/i.test(rawMsg)
+          ? rawMsg
+          : "Gagal meng-suspend akun. Silakan coba lagi beberapa saat.";
+      toast.error(safeMsg, "Gagal Suspend Akun");
     }
   };
 
@@ -96,9 +105,18 @@ export default function AdminUserDetailPage() {
         id: userId,
         status: "Banned",
       });
-      toast.success(`Akun ${user.email} berhasil di-ban.`, "Status Akun");
-    } catch {
-      toast.error("Gagal meng-ban akun.", "Gagal");
+      toast.success(
+        `Akun ${user.email} berhasil di-ban secara permanen.`,
+        "Akun Di-Ban"
+      );
+    } catch (err: unknown) {
+      const rawMsg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message || "";
+      const safeMsg =
+        rawMsg && !/sqlstate|unknown column|connection:/i.test(rawMsg)
+          ? rawMsg
+          : "Gagal meng-ban akun. Silakan coba lagi beberapa saat.";
+      toast.error(safeMsg, "Gagal Ban Akun");
     }
   };
 

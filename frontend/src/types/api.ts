@@ -66,6 +66,9 @@ export interface ProductListItem {
   price: number;
   discount_price: number;
   discount: number;
+  status?: string;
+  is_pre_order?: boolean | number;
+  is_preorder?: boolean | number;
   categories: ProductCategory[];
 }
 
@@ -79,6 +82,8 @@ export interface ProductDetailItem {
   thumbnail?: string;
   steam_url: string;
   status: string;
+  is_pre_order?: boolean | number;
+  is_preorder?: boolean | number;
   rating: number;
   categories?: ProductCategory[];
   product_genre_categories?: ProductCategory[];
@@ -396,6 +401,7 @@ export interface GameRequestItem {
   name: string;
   steam_url: string;
   request_count?: number;
+  is_upvoted?: boolean;
   status: "pending" | "approved" | "rejected" | string;
   note: string | null;
   admin_note: string | null;
@@ -434,6 +440,7 @@ export interface UserProfileResponse {
   email: string;
   avatar_url?: string;
   role?: "customer" | "admin" | string;
+  status?: "active" | "suspended" | "banned" | string;
   joined_date?: string;
   phone?: string | null;
   total_transactions?: number;

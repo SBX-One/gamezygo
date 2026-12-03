@@ -60,7 +60,7 @@ const ChevronRightIcon = (props: React.SVGProps<SVGSVGElement>) => (
 const DEFAULT_FILTERS: AdminReviewFilterState = {
   search: "",
   star: null,
-  statuses: ["Draft"],
+  statuses: [],
   priceRange: [0, 200000],
   sortBy: "terbaru",
 };
@@ -127,25 +127,34 @@ export default function AdminReviewsPage() {
     return serverResult?.reviews ?? [];
   }, [serverResult]);
 
-  // Action: Open Post Review Modal (Matching user reference image)
+  // Action: Open Post Review Modal (or confirm unpost if already posted — BUG-028)
   const handlePromptPost = (review: AdminReviewItem) => {
+    if (review.status === "Posted") {
+      setPostConfirmModalState({
+        isOpen: true,
+        review,
+      });
+      return;
+    }
     setPostModalState({
       isOpen: true,
       review,
     });
   };
 
-  // Action: Execute Post from Post Modal
+  // Action: Execute Post from Post Modal (avoid duplicate reply when reply already exists and unchanged)
   const handleExecutePost = async (review: AdminReviewItem, replyText?: string) => {
     try {
       await updateStatusMutation.mutateAsync({
         id: review.id,
         status: "approved",
       });
-      if (replyText?.trim()) {
+      const trimmedReply = replyText?.trim() || "";
+      const existingReply = (review.reply || "").trim();
+      if (trimmedReply && trimmedReply !== existingReply) {
         await replyMutation.mutateAsync({
           id: review.id,
-          message: replyText.trim(),
+          message: trimmedReply,
         });
       }
       toast.success(`Ulasan dari "${review.userEmail}" berhasil di-Post!`);
@@ -259,8 +268,8 @@ export default function AdminReviewsPage() {
     if (filters.sortBy === "name_asc") {
       result.sort((a, b) => a.userEmail.localeCompare(b.userEmail));
     } else {
-      // Terbaru (default by id / createdAt)
-      result.sort((a, b) => b.id.localeCompare(a.id));
+      // Terbaru (numeric descending by id)
+      result.sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0));
     }
 
     return result;

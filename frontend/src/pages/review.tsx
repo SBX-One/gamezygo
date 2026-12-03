@@ -1028,7 +1028,7 @@ export default function ReviewPage({ isDashboardMode = false }: ReviewPageProps)
                           rating={item.rating}
                           review={item.review}
                           gameName={item.gameName}
-                          images={item.images && item.images.length > 0 ? item.images : undefined}
+                          images={item.images && item.images.length > 0 ? item.images : false}
                           adminReply={item.adminReply}
                           className="h-full shadow-none"
                         />

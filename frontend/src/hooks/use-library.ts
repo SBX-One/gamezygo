@@ -58,10 +58,12 @@ export function useInfiniteUserLibrary(
  * Hook to fetch credentials for a purchased game
  */
 export function useGameCredentials(slug: string, options?: { enabled?: boolean }) {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+
   return useQuery({
     queryKey: LIBRARY_KEYS.credentials(slug),
     queryFn: () => fetchGameCredentials(slug),
-    enabled: Boolean(slug) && (options?.enabled ?? true),
+    enabled: isAuthenticated && Boolean(slug) && (options?.enabled ?? true),
     retry: false, // Don't retry on 403 Forbidden
   });
 }

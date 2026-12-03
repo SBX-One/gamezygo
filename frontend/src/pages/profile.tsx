@@ -232,26 +232,42 @@ export default function ProfilePage() {
     const items: TransactionGame[] = [];
 
     if (userOrdersRes?.data && userOrdersRes.data.length > 0) {
+      const paidStatuses = new Set(["paid", "settled", "settlement", "completed", "success"]);
       userOrdersRes.data.forEach((order) => {
+        const orderStatus = String(order.status || "").toLowerCase();
+        const isPaidOrder = paidStatuses.has(orderStatus);
+
         if (order.order_items && order.order_items.length > 0) {
           order.order_items.forEach((item, idx) => {
             const rawPrice = Number(item.price || order.total_price || 0);
+            const earnedPoints = isPaidOrder ? Math.floor(rawPrice / 5000) : 0;
             items.push({
               id: `trans-${order.id}-${item.id || idx}`,
               title: item.product?.name || (order.order_number ? `Order #${order.order_number}` : "-"),
               imageSrc: item.product?.thumbnail || "",
               price: rawPrice > 0 ? formatRupiah(rawPrice) : "-",
-              points: rawPrice > 0 ? `+${Math.max(1, Math.floor(rawPrice / 10000))} pts` : "-",
+              points:
+                earnedPoints > 0
+                  ? `+${earnedPoints} pts`
+                  : orderStatus === "pending"
+                  ? "Pending"
+                  : "-",
             });
           });
         } else {
           const rawPrice = Number(order.total_price || 0);
+          const earnedPoints = isPaidOrder ? Math.floor(rawPrice / 5000) : 0;
           items.push({
             id: `trans-order-${order.id}`,
             title: order.order_number ? `Pesanan #${order.order_number}` : "-",
             imageSrc: "",
             price: rawPrice > 0 ? formatRupiah(rawPrice) : "-",
-            points: rawPrice > 0 ? `+${Math.max(1, Math.floor(rawPrice / 10000))} pts` : "-",
+            points:
+              earnedPoints > 0
+                ? `+${earnedPoints} pts`
+                : orderStatus === "pending"
+                ? "Pending"
+                : "-",
           });
         }
       });
@@ -1179,15 +1195,40 @@ export default function ProfilePage() {
                     <input
                       ref={avatarFileInputRef}
                       type="file"
-                      accept="image/*"
+                      accept="image/jpeg,image/png,image/webp,image/gif"
                       className="hidden"
                       onChange={(e) => {
                         const file = e.target.files?.[0];
-                        if (file) {
-                          setSelectedAvatarFile(file);
-                          const objectUrl = URL.createObjectURL(file);
-                          setAvatarPreviewUrl(objectUrl);
+                        if (!file) return;
+                        const allowedMimes = [
+                          "image/jpeg",
+                          "image/png",
+                          "image/webp",
+                          "image/gif",
+                        ];
+                        if (!allowedMimes.includes(file.type)) {
+                          setToast({
+                            title: "Format Tidak Didukung",
+                            description:
+                              "Gunakan gambar JPG, PNG, WEBP, atau GIF.",
+                            variant: "error",
+                          });
+                          e.target.value = "";
+                          return;
                         }
+                        if (file.size > 5 * 1024 * 1024) {
+                          setToast({
+                            title: "Ukuran Terlalu Besar",
+                            description: "Ukuran gambar maksimal 5 MB.",
+                            variant: "error",
+                          });
+                          e.target.value = "";
+                          return;
+                        }
+                        setModalAvatarError(false);
+                        setSelectedAvatarFile(file);
+                        const objectUrl = URL.createObjectURL(file);
+                        setAvatarPreviewUrl(objectUrl);
                       }}
                     />
                     <div className="flex items-center gap-2 flex-wrap">

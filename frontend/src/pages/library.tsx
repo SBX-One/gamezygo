@@ -391,18 +391,32 @@ export default function GameLibraryPage() {
   const baseGames = React.useMemo(() => {
     if (isAuthenticated) {
       if (libraryApiItems.length > 0) {
-        return libraryApiItems.map((item) => ({
-          id: item.slug,
-          steamAppId: item.id,
-          title: item.name,
-          imageSrc: item.thumbnail,
-          genres: item.categories?.map((c) => c.name) || [],
-          platform: "Steam",
-          launcher: "Steam",
-          originalPrice: item.price ? formatRupiah(item.price) : undefined,
-          price: formatRupiah(item.discount_price > 0 ? item.discount_price : item.price),
-          discount: item.discount > 0 ? `-${item.discount}%` : undefined,
-        }));
+        return libraryApiItems.map((item) => {
+          const raw = item as unknown as {
+            is_pre_order?: boolean | number;
+            is_preorder?: boolean | number;
+            status?: string;
+          };
+          const isPreOrder = Boolean(
+            raw.is_pre_order ||
+              raw.is_preorder ||
+              raw.status?.toLowerCase() === "pre-order" ||
+              raw.status?.toLowerCase() === "pre_order"
+          );
+          return {
+            id: item.slug,
+            steamAppId: item.id,
+            title: item.name,
+            imageSrc: item.thumbnail,
+            genres: item.categories?.map((c) => c.name) || [],
+            platform: "Steam",
+            launcher: "Steam",
+            originalPrice: item.price ? formatRupiah(item.price) : undefined,
+            price: formatRupiah(item.discount_price > 0 ? item.discount_price : item.price),
+            discount: item.discount > 0 ? `-${item.discount}%` : undefined,
+            isPreOrder,
+          };
+        });
       }
       return [];
     }
@@ -662,6 +676,7 @@ export default function GameLibraryPage() {
                   <ProductCard
                     key={game.id}
                     orientation="vertical"
+                    state={(game as { isPreOrder?: boolean }).isPreOrder ? "pre-order" : "default"}
                     title={game.title}
                     imageSrc={game.imageSrc}
                     genres={game.genres}

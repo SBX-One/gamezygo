@@ -257,11 +257,14 @@ export default function LandingPage() {
   );
 
   // Opening sequence completion state and section-by-section scroll animations
-  const [isOpeningComplete, setIsOpeningComplete] = React.useState(false);
+  // Opt-in via ?intro so cold loads are not blocked by the 3s full-screen curtain
+  const shouldShowIntro = router.isReady && router.query.intro !== undefined;
+  const [isIntroDismissed, setIsIntroDismissed] = React.useState(false);
+  const isOpeningComplete = !shouldShowIntro || isIntroDismissed;
   useLandingAnimations({ enabled: isOpeningComplete });
 
   const handleOpeningComplete = React.useCallback(() => {
-    setIsOpeningComplete(true);
+    setIsIntroDismissed(true);
   }, []);
 
   // Toast State
@@ -476,12 +479,13 @@ export default function LandingPage() {
   // 8. Testimonials (3 Customers)
   const { data: reviewsRes } = useReviews();
   const testimonialItems = React.useMemo(() => {
-    if (reviewsRes?.data && reviewsRes.data.length >= 3) {
-      return reviewsRes.data.slice(0, 3).map((r) => {
+    if (reviewsRes?.data && reviewsRes.data.length > 0) {
+      return reviewsRes.data.slice(0, 6).map((r) => {
         const raw = r as unknown as {
           admin_reply?: string | null;
           reply?: string | null;
           replies?: Array<{ message?: string; reply?: string }>;
+          product?: { name?: string };
         };
         const latestReply =
           raw.admin_reply ||
@@ -496,12 +500,14 @@ export default function LandingPage() {
           id: String(r.id),
           userName: r.user?.name || "Pelanggan Gamezygo",
           avatarSrc:
-            r.user?.avatar_url ||
+            resolveImageUrl(r.user?.avatar_url) ||
             "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&h=120&q=80",
           rating: `${r.rating || 5} Star`,
           review: r.review,
-          gameName: "Black Myth Wukong & Koleksi Toko",
-          images: (r.images || []).map((img) => img.url || img.file_url || "").filter(Boolean),
+          gameName: raw.product?.name || "Koleksi Gamezygo",
+          images: (r.images || [])
+            .map((img) => resolveImageUrl(img.url || img.file_url || ""))
+            .filter(Boolean),
           adminReply: latestReply || undefined,
         };
       });
@@ -631,7 +637,7 @@ export default function LandingPage() {
             })
           : "TERBARU",
         excerpt: b.sort_description,
-        cover_image_url: b.banner_file_url,
+        cover_image_url: resolveImageUrl(b.banner_file_url),
       }));
     }
     return [
@@ -684,8 +690,10 @@ export default function LandingPage() {
 
   return (
     <>
-      {/* Cinematic Opening Sequence */}
-      <CinematicLoader onComplete={handleOpeningComplete} />
+      {/* Cinematic Opening Sequence (opt-in via ?intro) */}
+      {shouldShowIntro && !isIntroDismissed && (
+        <CinematicLoader onComplete={handleOpeningComplete} />
+      )}
 
       <Head>
         <title>Gamezygo — Platform Koleksi Akun Game Original & Instan Terlengkap</title>

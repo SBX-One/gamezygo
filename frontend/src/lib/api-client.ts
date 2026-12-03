@@ -69,6 +69,14 @@ apiClient.interceptors.request.use(
       }
     }
 
+    if (config.data instanceof FormData && config.headers) {
+      if (typeof config.headers.delete === "function") {
+        config.headers.delete("Content-Type");
+      } else {
+        delete (config.headers as Record<string, unknown>)["Content-Type"];
+      }
+    }
+
     if (token && config.headers) {
       config.headers.Authorization = token.startsWith("Bearer ")
         ? token
@@ -106,6 +114,36 @@ apiClient.interceptors.response.use(
   },
   async (error) => {
     const originalRequest = error.config;
+
+    // Immediately force logout & redirect if backend flags account as banned (BUG-067)
+    if (error.response?.status === 403) {
+      const errData = (error.response?.data || {}) as {
+        code?: string;
+        message?: string;
+        error?: string;
+      };
+      const errText = `${errData.code || ""} ${errData.message || ""} ${errData.error || ""}`;
+      const isBannedResponse =
+        errData.code === "ACCOUNT_BANNED" ||
+        /\bbanned\b|ter-ban/i.test(errText);
+
+      if (isBannedResponse) {
+        const { logout } = useAuthStore.getState();
+        logout();
+        if (typeof window !== "undefined") {
+          try {
+            sessionStorage.removeItem("gamezygo_checkout_items");
+            sessionStorage.removeItem("gamezygo_active_checkout_order");
+          } catch {
+            // ignore
+          }
+          if (!window.location.pathname.startsWith("/login")) {
+            window.location.href = "/login?banned=1";
+          }
+        }
+        return Promise.reject(error);
+      }
+    }
 
     if (error.response?.status === 401) {
       const { token, refreshToken, setToken, logout, role } = useAuthStore.getState();

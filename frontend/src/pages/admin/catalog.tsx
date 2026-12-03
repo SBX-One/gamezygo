@@ -8,7 +8,6 @@ import {
   AdminCatalogActionButtons,
   AdminCatalogTable,
   AdminCatalogAddModal,
-  AdminCatalogBulkUploadModal,
   AdminCatalogDeleteModal,
 } from "@/features/admin/components/catalog";
 import {
@@ -18,12 +17,14 @@ import {
 } from "@/features/admin/types/admin-catalog.types";
 import {
   useAdminCatalog,
+  useAdminCatalogFilters,
   useToggleProductStatus,
   useToggleCatalogListingStatus,
   useDeleteProducts,
   useCreateProduct,
   useUpdateProduct,
 } from "@/hooks/use-admin-catalog";
+import { useAdminCategories } from "@/hooks/use-admin-categories";
 import { adminCatalogService } from "@/services/admin-catalog.service";
 import { toast } from "@/stores/use-toast-store";
 
@@ -35,7 +36,6 @@ export default function AdminCatalogPage() {
   );
   const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
   const [isAddModalOpen, setIsAddModalOpen] = React.useState(false);
-  const [isBulkUploadModalOpen, setIsBulkUploadModalOpen] = React.useState(false);
   const [isExportingCsv, setIsExportingCsv] = React.useState(false);
   const [editingItem, setEditingItem] = React.useState<AdminCatalogItem | null>(null);
   const [deleteModalState, setDeleteModalState] = React.useState<{
@@ -49,8 +49,64 @@ export default function AdminCatalogPage() {
   });
 
   const [currentPage, setCurrentPage] = React.useState(1);
+  const [debouncedSearch, setDebouncedSearch] = React.useState("");
 
-  // Live database catalog hook
+  React.useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(filters.searchQuery.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [filters.searchQuery]);
+
+  const { data: filterMeta } = useAdminCatalogFilters();
+  const { data: adminCategoriesData } = useAdminCategories();
+
+  // Map selected category names -> server category_ids so pagination & totals stay 100% accurate
+  const resolvedCategoryIds = React.useMemo(() => {
+    if (filters.categories.length === 0) return undefined;
+    const dynamicMap = new Map<string, number>();
+    (adminCategoriesData?.productCategories ?? []).forEach((group) => {
+      const gId = Number(group.id);
+      if (!Number.isNaN(gId) && gId > 0) {
+        dynamicMap.set(group.title.trim().toLowerCase(), gId);
+      }
+      (group.subCategories ?? []).forEach((sub) => {
+        const sId = Number(sub.id);
+        if (!Number.isNaN(sId) && sId > 0) {
+          dynamicMap.set(sub.name.trim().toLowerCase(), sId);
+        }
+      });
+    });
+
+    const ids = Array.from(
+      new Set(
+        filters.categories
+          .map((name) => {
+            const lower = name.trim().toLowerCase();
+            const match = filterMeta?.categories?.find(
+              (c: { id: number; name?: string }) =>
+                c.name?.trim().toLowerCase() === lower
+            );
+            if (match?.id) return Number(match.id);
+            return dynamicMap.get(lower) ?? null;
+          })
+          .filter((cid): cid is number => cid !== null)
+      )
+    );
+    return ids.length > 0 ? ids : undefined;
+  }, [filters.categories, filterMeta?.categories, adminCategoriesData?.productCategories]);
+
+  // Map UI status filters -> server status params
+  const resolvedServerStatuses = React.useMemo(() => {
+    const statuses: string[] = [];
+    if (filters.isDraft) statuses.push("draft");
+    if (filters.isUnlisted) statuses.push("unlisted");
+    if (filters.statusActive === true) statuses.push("active");
+    if (filters.statusActive === false) statuses.push("unlisted");
+    return statuses.length > 0 ? Array.from(new Set(statuses)) : undefined;
+  }, [filters.isDraft, filters.isUnlisted, filters.statusActive]);
+
+  // Live database catalog hook (all search, status, and category filters handled server-side)
   const {
     items: serverItems,
     totalProducts,
@@ -61,7 +117,10 @@ export default function AdminCatalogPage() {
   } = useAdminCatalog({
     page: currentPage,
     per_page: 20,
-    search: filters.searchQuery.trim() || undefined,
+    search: debouncedSearch || undefined,
+    status: resolvedServerStatuses,
+    category_ids: resolvedCategoryIds,
+    is_pre_order: 0,
     sort_by: filters.sortBy === "name_asc" ? "a_z" : "latest",
   });
 
@@ -81,61 +140,36 @@ export default function AdminCatalogPage() {
     setCurrentPage(1);
   }
 
-  // Filter & sort logic
+  // Keep server-paginated items intact (do NOT drop server results client-side,
+  // which breaks pagination counts). When searching, prioritize title matches first.
   const filteredItems = React.useMemo(() => {
-    return items
-      .filter((item) => {
-        // 1. Search Query
-        if (
-          filters.searchQuery.trim() &&
-          !item.name
-            .toLowerCase()
-            .includes(filters.searchQuery.trim().toLowerCase())
-        ) {
-          return false;
-        }
+    const base = items.filter((item) => !item.isPreOrder);
+    const q = debouncedSearch.toLowerCase();
 
-        // 2. Status Checkboxes (Pre-order, Draft, Unlisted)
-        if (filters.isPreOrder && !item.isPreOrder) return false;
-        if (filters.isDraft && !item.isDraft) return false;
-        if (filters.isUnlisted && !item.isUnlisted) return false;
-
-        // 3. Category Filter
-        if (
-          filters.categories.length > 0 &&
-          !item.categories.some((c) => filters.categories.includes(c))
-        ) {
-          return false;
-        }
-
-        // 4. Status Filter (Active from modal)
-        if (filters.statusActive !== null && item.isActive !== filters.statusActive) {
-          return false;
-        }
-
-        return true;
-      })
-      .sort((a, b) => {
-        if (filters.sortBy === "name_asc") {
-          return a.name.localeCompare(b.name);
-        }
-        return 0; // Default: Order as defined
-      });
-  }, [items, filters]);
-
-  const hasActiveClientFilters =
-    Boolean(filters.isPreOrder) ||
-    Boolean(filters.isDraft) ||
-    Boolean(filters.isUnlisted) ||
-    filters.categories.length > 0 ||
-    filters.statusActive !== null;
+    return [...base].sort((a, b) => {
+      if (q) {
+        const aName = a.name.toLowerCase();
+        const bName = b.name.toLowerCase();
+        const aRank = aName.startsWith(q) ? 0 : aName.includes(q) ? 1 : 2;
+        const bRank = bName.startsWith(q) ? 0 : bName.includes(q) ? 1 : 2;
+        if (aRank !== bRank) return aRank - bRank;
+      }
+      if (filters.sortBy === "name_asc") {
+        return a.name.localeCompare(b.name);
+      }
+      return 0;
+    });
+  }, [items, debouncedSearch, filters.sortBy]);
 
   const displayTotalGames =
     filteredItems.length === 0
       ? 0
-      : hasActiveClientFilters
-      ? filteredItems.length
       : (meta?.total ?? totalProducts ?? filteredItems.length);
+
+  const totalPages =
+    filteredItems.length === 0
+      ? 1
+      : (meta?.last_page ?? Math.max(1, Math.ceil(displayTotalGames / 20)));
 
   // Handlers
   const handleToggleSelectAll = () => {
@@ -347,12 +381,11 @@ export default function AdminCatalogPage() {
         onReload={() => refetch()}
       >
         <div className="space-y-6">
-          {/* 1. Action Buttons (View Archived, Edit Section, PO Management, Import CSV, Export CSV) */}
+          {/* 1. Action Buttons (View Archived, Edit Section, PO Management, Export CSV) */}
           <AdminCatalogActionButtons
             onViewArchived={() => router.push("/admin/catalog/archived")}
             onEditProductSection={() => router.push("/admin/catalog/section")}
             onPoManagement={() => router.push("/admin/pre-orders")}
-            onBulkImport={() => setIsBulkUploadModalOpen(true)}
             onExportCsv={handleExportCsv}
             isExportingCsv={isExportingCsv}
           />
@@ -388,14 +421,11 @@ export default function AdminCatalogPage() {
           />
 
           {/* 4. Separated Centered Pagination Component */}
-          {filteredItems.length > 0 && (
+          {filteredItems.length > 0 && totalPages > 1 && (
             <div className="flex justify-center pt-2 pb-8">
               <Pagination
                 currentPage={currentPage}
-                totalPages={
-                  meta?.last_page ||
-                  Math.max(1, Math.ceil(displayTotalGames / 20))
-                }
+                totalPages={totalPages}
                 onPageChange={(page) => setCurrentPage(page)}
               />
             </div>
@@ -411,12 +441,6 @@ export default function AdminCatalogPage() {
             setEditingItem(null);
           }}
           onSave={handleSaveItem}
-        />
-
-        {/* Bulk Import CSV Modal (BUG-009) */}
-        <AdminCatalogBulkUploadModal
-          isOpen={isBulkUploadModalOpen}
-          onClose={() => setIsBulkUploadModalOpen(false)}
         />
 
         {/* Delete Confirmation Modal */}

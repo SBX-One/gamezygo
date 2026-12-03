@@ -26,6 +26,7 @@ import { useCartStore } from "@/stores/use-cart-store";
 import { useWishlistStore } from "@/stores/use-wishlist-store";
 import { useOwnedGames } from "@/hooks/use-library";
 import { useProductDetail } from "@/hooks/use-products";
+import { isPubliclyVisibleProduct } from "@/services/products.service";
 import { useAddToCart } from "@/hooks/use-cart";
 import { useAddToWishlist, useRemoveFromWishlist } from "@/hooks/use-wishlist";
 import { useAuthStore } from "@/stores/use-auth-store";
@@ -245,11 +246,19 @@ export default function GameStoreDetailPage() {
   const slug = typeof id === "string" ? id : "";
 
   // API Data Hook
-  const { data: productApiRes, isLoading: isProductLoading } = useProductDetail(slug);
+  const {
+    data: productApiRes,
+    isLoading: isProductLoading,
+    isError: isProductError,
+  } = useProductDetail(slug);
   const apiProduct = productApiRes?.data;
+  const isProductUnavailable =
+    !isProductLoading &&
+    (isProductError ||
+      (Boolean(apiProduct) && !isPubliclyVisibleProduct(apiProduct)));
 
   // Cart store integration
-  const { addItem, toggleCart, isInCart, clearOrderDetails } = useCartStore();
+  const { addItem, isInCart, clearOrderDetails } = useCartStore();
   const { isGameOwned } = useOwnedGames();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const authUser = useAuthStore((s) => s.user);
@@ -365,13 +374,30 @@ export default function GameStoreDetailPage() {
     };
   }, [id, steamData?.name, searchedSteamAppId]);
 
-  // Pre-order detection: query param (?preorder=true or ?state=pre-order), product status, or game state
+  // Pre-order detection: query param (?preorder=true or ?state=pre-order), API product flag/status, or fallback product state
   const isPreorder = React.useMemo(() => {
     if (router.query.preorder === "true" || router.query.state === "pre-order") return true;
     if (router.query.preorder === "false") return false;
+    const apiProd = apiProduct as (typeof apiProduct & {
+      is_pre_order?: boolean | number;
+      is_preorder?: boolean | number;
+      status?: string;
+    }) | null;
+    if (
+      Boolean(apiProd?.is_pre_order) ||
+      Boolean(apiProd?.is_preorder) ||
+      apiProd?.status?.toLowerCase() === "pre-order" ||
+      apiProd?.status?.toLowerCase() === "pre_order"
+    ) {
+      return true;
+    }
     const prod = matchedProduct as { isPreorder?: boolean; state?: string; status?: string } | null;
-    return Boolean(prod?.isPreorder || prod?.state === "pre-order" || prod?.status === "pre-order");
-  }, [router.query.preorder, router.query.state, matchedProduct]);
+    return Boolean(
+      prod?.isPreorder ||
+        prod?.state === "pre-order" ||
+        prod?.status === "pre-order"
+    );
+  }, [router.query.preorder, router.query.state, apiProduct, matchedProduct]);
 
   // Dynamic Genres list
   const gameGenres = React.useMemo(() => {
@@ -554,7 +580,7 @@ export default function GameStoreDetailPage() {
     : (matchedProduct as { discount?: string })?.discount || "";
 
   const currentProdId = String(
-    (matchedProduct as { id?: string | number } | null)?.id || id || appId
+    apiProduct?.id || (matchedProduct as { id?: string | number } | null)?.id || id || appId
   );
   const isOwned = isGameOwned(currentProdId, gameTitle, String(id));
   const isAlreadyInCart = isInCart(currentProdId, gameTitle);
@@ -562,12 +588,23 @@ export default function GameStoreDetailPage() {
 
   // Buy Now Handler
   const handleBuyNow = () => {
+    if (isProductUnavailable) {
+      showToast("Produk ini sedang tidak tersedia (di-delist/diarsipkan).", "error");
+      return;
+    }
+
     if (isOwned) {
       showToast("Anda sudah memiliki game ini di Library Anda!", "warning");
       return;
     }
 
-    const prodId = currentProdId;
+    const numericProductId = Number(apiProduct?.id ?? currentProdId);
+    if (isProductLoading || !Number.isInteger(numericProductId) || numericProductId <= 0) {
+      showToast("Data produk belum siap. Silakan tunggu sebentar atau muat ulang halaman.", "warning");
+      return;
+    }
+
+    const prodId = String(numericProductId);
     const numericPrice = apiProduct?.price_discount || apiProduct?.price || 0;
     const numericOrigPrice = apiProduct?.price || numericPrice;
     const steamCover = appId ? `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${appId}/hero_capsule.jpg` : undefined;
@@ -585,9 +622,8 @@ export default function GameStoreDetailPage() {
 
     if (!isAlreadyInCart) {
       addItem(prodId, 1, productPayload);
-      const numericId = apiProduct?.id || Number(prodId);
-      if (isAuthenticated && !isNaN(numericId) && numericId > 0) {
-        addToCartMutation.mutate(numericId);
+      if (isAuthenticated) {
+        addToCartMutation.mutate(numericProductId);
       }
     }
 
@@ -601,7 +637,7 @@ export default function GameStoreDetailPage() {
           JSON.stringify([
             {
               id: prodId,
-              productId: Number(prodId) || 1,
+              productId: numericProductId,
               title: gameTitle,
               imageSrc: coverImg,
               price: numericPrice,
@@ -677,14 +713,21 @@ export default function GameStoreDetailPage() {
       {/* Product Info Block */}
       <div className="flex flex-col gap-6 sm:gap-8 lg:gap-8xl pb-6 sm:pb-8 lg:pb-12 border-b-gradient-secondary min-w-0">
         <div className="grid gap-3 sm:gap-6 lg:gap-8 min-w-0">
-          {/* Launcher Indicator */}
-          <div className="flex items-center gap-2 text-sm text-gray-300 font-medium">
-            <SteamIcon className="w-4 h-4 text-white" />
-            <span className="text-white">
-              {apiProduct?.launcher_category?.name ||
-                apiProduct?.product_launcher_category?.name ||
-                (appId > 0 ? "Steam" : "-")}
-            </span>
+          {/* Launcher Indicator & Pre-Order Badge */}
+          <div className="flex items-center gap-2.5 flex-wrap text-sm text-gray-300 font-medium">
+            <div className="flex items-center gap-2">
+              <SteamIcon className="w-4 h-4 text-white" />
+              <span className="text-white">
+                {apiProduct?.launcher_category?.name ||
+                  apiProduct?.product_launcher_category?.name ||
+                  (appId > 0 ? "Steam" : "-")}
+              </span>
+            </div>
+            {isPreorder && (
+              <Pill variant="warning" size="xs" className="px-2.5 py-1">
+                Pre-Order
+              </Pill>
+            )}
           </div>
 
           {/* Title */}
@@ -692,10 +735,22 @@ export default function GameStoreDetailPage() {
             {gameTitle}
           </h1>
 
-          {/* Description */}
-          <p className="text-body-sm text-gray-400">
-            {gameDescription}
-          </p>
+          {/* Pre-Order Release Info Banner */}
+          {isPreorder && (
+            <div className="flex items-start gap-2.5 p-3 rounded-lg bg-amber-500/10 border border-amber-500/25 text-amber-200 text-body-xs leading-relaxed">
+              <span className="mt-0.5 size-2 rounded-full bg-amber-400 shrink-0" />
+              <span>
+                Game ini berstatus <strong className="text-amber-300">Pre-Order</strong>. Kredensial akun akan tersedia secara otomatis di halaman Library Anda setelah game resmi dirilis.
+              </span>
+            </div>
+          )}
+
+          {/* Description (scrollable when long so price & CTA stay visible) */}
+          <div className="max-h-44 sm:max-h-52 overflow-y-auto pr-2 visible-thin-scrollbar">
+            <p className="text-body-sm text-gray-400 leading-relaxed whitespace-pre-line wrap-break-word">
+              {gameDescription}
+            </p>
+          </div>
         </div>
 
         {/* Price Row */}
@@ -736,10 +791,26 @@ export default function GameStoreDetailPage() {
               Buka di Library
             </Button>
           </div>
+        ) : isProductUnavailable ? (
+          <div className="flex flex-col gap-2.5 w-full">
+            <div className="w-full py-3 px-4 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 text-body-xs font-medium text-center">
+              Produk ini sedang tidak tersedia (di-delist atau diarsipkan) dan tidak dapat dibeli.
+            </div>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="w-full py-3"
+              onClick={() => router.push("/store")}
+            >
+              Jelajahi Game Lainnya
+            </Button>
+          </div>
         ) : (
           <div className="flex gap-2.5 sm:gap-3 w-full">
             <Button
               onClick={handleBuyNow}
+              disabled={isProductLoading && !apiProduct}
               size="sm"
               className="flex-1 py-3"
             >
@@ -752,7 +823,7 @@ export default function GameStoreDetailPage() {
               onClick={() => {
                 if (isAlreadyInCart) {
                   showToast(`"${gameTitle}" sudah ada di keranjang belanja Anda!`, "warning");
-                  setTimeout(() => toggleCart(true), 300);
+                  setTimeout(() => router.push("/cart"), 300);
                   return;
                 }
 
@@ -900,7 +971,7 @@ export default function GameStoreDetailPage() {
             `/login?mode=signup&redirect=${encodeURIComponent(router.asPath)}`
           )
         }
-        onCartClick={() => toggleCart()}
+        onCartClick={() => router.push("/cart")}
         contentClassName="p-0"
       >
         <div className="w-full max-w-full min-w-0 px-4 sm:px-6 md:px-8 lg:px-20 flex flex-col gap-8 sm:gap-12 lg:gap-11xl py-6 sm:py-10 lg:py-16">

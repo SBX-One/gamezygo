@@ -25,6 +25,7 @@ export interface AdminCatalogQueryParams {
   search?: string;
   category_ids?: number[];
   status?: string[];
+  is_pre_order?: boolean | number;
   min_price?: number;
   max_price?: number;
   sort_by?: string;
@@ -124,6 +125,7 @@ export const adminCatalogService = {
         search: params?.search || undefined,
         category_ids: params?.category_ids?.length ? params.category_ids : undefined,
         status: params?.status?.length ? params.status : undefined,
+        is_pre_order: params?.is_pre_order !== undefined ? params.is_pre_order : undefined,
         min_price: params?.min_price !== undefined ? params.min_price : undefined,
         max_price: params?.max_price !== undefined ? params.max_price : undefined,
         sort_by: params?.sort_by || "latest",

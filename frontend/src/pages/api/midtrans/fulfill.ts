@@ -25,7 +25,7 @@ export default async function handler(
       gross_amount,
       orders,
       status_code = "200",
-      transaction_status = "settlement",
+      transaction_status,
       fraud_status = "accept",
       payment_type = "credit_card",
     } = req.body;
@@ -38,11 +38,14 @@ export default async function handler(
       "cancel",
       "expire",
     ]);
-    const normalizedTransactionStatus = allowedStatuses.has(
-      String(transaction_status).toLowerCase()
-    )
-      ? String(transaction_status).toLowerCase()
-      : "settlement";
+    const rawStatus = String(transaction_status || "").toLowerCase().trim();
+    if (!rawStatus || !allowedStatuses.has(rawStatus)) {
+      return res.status(400).json({
+        status: "error",
+        message: "Valid transaction_status is required.",
+      });
+    }
+    const normalizedTransactionStatus = rawStatus;
 
     // Collect all orders to fulfill (supporting both single and multiple items)
     const targets: OrderFulfillItem[] = [];

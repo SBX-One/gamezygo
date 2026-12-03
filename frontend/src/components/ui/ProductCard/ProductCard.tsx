@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import {
   normalizeSteamVerticalCover,
   getSteamHeroCapsuleFallback,
+  getSteamHeaderFallback,
 } from "@/utils/image-url";
 import type { ProductCardProps } from "./ProductCard.types";
 
@@ -75,6 +76,10 @@ export function ProductCard({
       if (heroFallback && !list.includes(heroFallback)) {
         list.push(heroFallback);
       }
+      const headerFallback = getSteamHeaderFallback(normalized);
+      if (headerFallback && !list.includes(headerFallback)) {
+        list.push(headerFallback);
+      }
     }
     if (!list.includes(imageSrc)) {
       list.push(imageSrc);
@@ -90,6 +95,13 @@ export function ProductCard({
 
   const resolvedImageSrc = imageCandidates[fallbackIdx] ?? "";
   const hasImgError = fallbackIdx >= imageCandidates.length || !resolvedImageSrc;
+  const shouldBypassImageOptimizer = Boolean(
+    resolvedImageSrc &&
+      (resolvedImageSrc.startsWith("/storage/") ||
+        resolvedImageSrc.startsWith("blob:") ||
+        resolvedImageSrc.startsWith("data:") ||
+        !resolvedImageSrc.includes("steamstatic.com"))
+  );
 
   const handleImageError = React.useCallback(() => {
     setFallbackIdx((prev) => prev + 1);
@@ -226,6 +238,7 @@ export function ProductCard({
               src={resolvedImageSrc}
               alt={imageAlt || (typeof title === "string" ? title : "Game cover")}
               fill
+              unoptimized={shouldBypassImageOptimizer}
               sizes="(max-width: 640px) 100vw, 176px"
               className="object-cover transition-transform duration-300 hover:scale-105"
               onError={handleImageError}
@@ -320,6 +333,7 @@ export function ProductCard({
             src={resolvedImageSrc}
             alt={imageAlt || (typeof title === "string" ? title : "Game cover")}
             fill
+            unoptimized={shouldBypassImageOptimizer}
             sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
             className="object-cover transition-transform duration-300 hover:scale-105"
             onError={handleImageError}

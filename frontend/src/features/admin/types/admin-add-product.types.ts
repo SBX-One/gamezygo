@@ -16,6 +16,7 @@ export interface InstructionTemplateItem {
   badge: string;
   createdAt: string;
   lastEdit: string;
+  content?: string;
   steps: InstructionStep[];
 }
 

@@ -562,7 +562,7 @@ export default function RequestGamePage() {
   };
 
   // Handle Card Action based on active tab
-  const handleCardAction = (id: string) => {
+  const handleCardAction = async (id: string) => {
     if (activeTab === "my-requests") {
       const numericId = parseInt(id.replace(/\D/g, ""), 10);
       if (numericId && !isNaN(numericId)) {
@@ -583,16 +583,31 @@ export default function RequestGamePage() {
       });
       handleToast("Request game berhasil dibatalkan.", "error");
     } else if (activeTab === "community") {
-      // Toggle Upvote / Unvote and update localStorage
-      const targetItem = communityRequests.find((item) => item.id === id);
-      const wasUpvoted = Boolean(targetItem?.isUpvoted);
+      // Toggle Upvote / Unvote using live API item state (BUG-064)
+      const apiTarget = requestsApiItems.find((item) => String(item.id) === id);
+      const localTarget = communityRequests.find((item) => item.id === id);
+      const wasUpvoted = Boolean(apiTarget ? apiTarget.is_upvoted : localTarget?.isUpvoted);
       const numericId = parseInt(id.replace(/\D/g, ""), 10);
 
-      if (numericId && !isNaN(numericId)) {
-        if (wasUpvoted) {
-          unvoteMutation.mutate(numericId);
-        } else {
-          voteMutation.mutate(numericId);
+      if (isAuthenticated && numericId && !isNaN(numericId)) {
+        try {
+          if (wasUpvoted) {
+            await unvoteMutation.mutateAsync(numericId);
+          } else {
+            await voteMutation.mutateAsync(numericId);
+          }
+          handleToast(
+            wasUpvoted
+              ? "Dukungan vote berhasil dibatalkan."
+              : "Dukungan vote berhasil ditambahkan!"
+          );
+          return;
+        } catch (err: unknown) {
+          const msg =
+            (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+            "Gagal memproses vote. Pastikan endpoint vote sudah tersedia di server.";
+          handleToast(msg, "error");
+          return;
         }
       }
 
@@ -677,7 +692,7 @@ export default function RequestGamePage() {
                 ? new Date(r.created_at).toLocaleDateString("id-ID")
                 : "-",
               requestCount: r.request_count || 1,
-              isUpvoted: false,
+              isUpvoted: Boolean(r.is_upvoted ?? true),
             };
           }
         );
@@ -713,7 +728,7 @@ export default function RequestGamePage() {
               ? new Date(r.created_at).toLocaleDateString("id-ID")
               : "-",
             requestCount: r.request_count || 1,
-            isUpvoted: false,
+            isUpvoted: Boolean(r.is_upvoted),
           };
         });
         return apiItems;

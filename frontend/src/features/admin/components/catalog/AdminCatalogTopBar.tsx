@@ -105,16 +105,9 @@ export function AdminCatalogTopBar({
         className
       )}
     >
-      {/* 1. Checkboxes Group: Pre-order, Draft, Unlisted */}
+      {/* 1. Checkboxes Group: Draft, Unlisted (Pre-Order managed separately in /admin/pre-orders — BUG-080) */}
       {showStatusCheckboxes && !isMobileInline && (
         <div className="hidden md:flex items-center gap-4 mr-1">
-          <AdminCheckbox
-            label="Pre-order"
-            checked={filters.isPreOrder}
-            onChange={(checked) =>
-              onFilterChange({ ...filters, isPreOrder: checked })
-            }
-          />
           <AdminCheckbox
             label="Draft"
             checked={filters.isDraft}

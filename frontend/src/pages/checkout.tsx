@@ -5,10 +5,11 @@ import { useRouter } from "next/router";
 import axios from "axios";
 import { useQueryClient } from "@tanstack/react-query";
 import { StoreLayout } from "@/components/layout";
-import { Button, ListRowSkeleton, Skeleton, Toast } from "@/components/ui";
+import { Button, ListRowSkeleton, Pill, Skeleton, Toast } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { formatRupiah } from "@/utils/formatters";
 import { useCart, CART_KEYS } from "@/hooks/use-cart";
+import { useUserProfile } from "@/hooks/use-profile";
 import { clearCartApi } from "@/services/cart.service";
 import {
   useCreateOrder,
@@ -20,7 +21,7 @@ import {
 import { subscribePaymentSSE, fetchPaymentStatus } from "@/services/orders.service";
 import { useCartStore, type CartStore } from "@/stores/use-cart-store";
 import type { CartProductItem } from "@/types/api";
-import { useMidtransSnap, createSnapToken } from "@/features/checkout";
+import { useMidtransSnap } from "@/features/checkout";
 import { useAuthStore } from "@/stores/use-auth-store";
 import { toast } from "@/stores/use-toast-store";
 
@@ -88,6 +89,7 @@ export interface CheckoutItem {
   title: string;
   imageSrc: string;
   price: number;
+  isPreOrder?: boolean;
 }
 
 export interface PaymentMethod {
@@ -103,6 +105,21 @@ export default function CheckoutPage() {
   // Auth state
   const authUser = useAuthStore((s) => s.user);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const setUser = useAuthStore((s) => s.setUser);
+  const { data: userProfileRes } = useUserProfile();
+
+  const liveAccountStatus = String(
+    userProfileRes?.data?.status || authUser?.status || "active"
+  ).toLowerCase();
+  const isAccountSuspended =
+    liveAccountStatus === "suspended" || liveAccountStatus === "suspend";
+
+  React.useEffect(() => {
+    const serverStatus = userProfileRes?.data?.status;
+    if (serverStatus && authUser && authUser.status !== serverStatus) {
+      setUser({ ...authUser, status: serverStatus });
+    }
+  }, [userProfileRes?.data?.status, authUser, setUser]);
 
   // Zustand state
   const clearCart = useCartStore((s: CartStore) => s.clearCart);
@@ -216,23 +233,29 @@ export default function CheckoutPage() {
         if (stored) {
           const parsed = JSON.parse(stored);
           if (Array.isArray(parsed) && parsed.length > 0) {
-            loadedItems = parsed.map((item: Record<string, unknown>, idx: number) => ({
-              id: String(item.id || item.productId || `item-${idx}`),
-              productId: Number(item.productId || item.id) || idx + 1,
-              subscriptionPlanId: item.subscriptionPlanId
-                ? Number(item.subscriptionPlanId)
-                : undefined,
-              itemType:
-                item.itemType === "subscription" ||
-                String(item.id || "").startsWith("sub-")
-                  ? "subscription"
-                  : "product",
-              title: String(item.title || item.name || "Game"),
-              imageSrc: String(
-                item.imageSrc || item.cover_image_url || item.thumbnail || ""
-              ),
-              price: Number(item.price) || 0,
-            }));
+            loadedItems = parsed.map((item: Record<string, unknown>, idx: number) => {
+              const parsedProductId = Number(item.productId ?? item.id);
+              return {
+                id: String(item.id || item.productId || `item-${idx}`),
+                productId:
+                  Number.isInteger(parsedProductId) && parsedProductId > 0
+                    ? parsedProductId
+                    : undefined,
+                subscriptionPlanId: item.subscriptionPlanId
+                  ? Number(item.subscriptionPlanId)
+                  : undefined,
+                itemType:
+                  item.itemType === "subscription" ||
+                  String(item.id || "").startsWith("sub-")
+                    ? "subscription"
+                    : "product",
+                title: String(item.title || item.name || "Game"),
+                imageSrc: String(
+                  item.imageSrc || item.cover_image_url || item.thumbnail || ""
+                ),
+                price: Number(item.price) || 0,
+              };
+            });
           }
         }
       } catch {
@@ -282,24 +305,44 @@ export default function CheckoutPage() {
     }
     if (isAuthenticated) {
       if (cartApiRes?.data?.items && cartApiRes.data.items.length > 0) {
-        return cartApiRes.data.items.map((item: CartProductItem) => ({
-          id: String(item.id),
-          productId: item.id,
-          title: item.name,
-          imageSrc: item.thumbnail || "",
-          price: item.discount_price > 0 ? item.discount_price : item.price,
-        }));
+        return cartApiRes.data.items.map((item: CartProductItem) => {
+          const raw = item as unknown as {
+            is_pre_order?: boolean | number;
+            is_preorder?: boolean | number;
+            status?: string;
+          };
+          const isPreOrder = Boolean(
+            raw.is_pre_order ||
+              raw.is_preorder ||
+              raw.status?.toLowerCase() === "pre-order" ||
+              raw.status?.toLowerCase() === "pre_order"
+          );
+          return {
+            id: String(item.id),
+            productId: item.id,
+            title: item.name,
+            imageSrc: item.thumbnail || "",
+            price: item.discount_price > 0 ? item.discount_price : item.price,
+            isPreOrder,
+          };
+        });
       }
       return [];
     }
     if (storeCartItems && storeCartItems.length > 0) {
-      return storeCartItems.map((item, idx) => ({
-        id: String(item.productId || `item-${idx}`),
-        productId: Number(item.productId) || (idx + 1),
-        title: item.product?.title || "Game",
-        imageSrc: item.product?.imageSrc || item.product?.cover_image_url || "",
-        price: Number(item.product?.price) || 0,
-      }));
+      return storeCartItems.map((item, idx) => {
+        const parsedProductId = Number(item.productId);
+        return {
+          id: String(item.productId || `item-${idx}`),
+          productId:
+            Number.isInteger(parsedProductId) && parsedProductId > 0
+              ? parsedProductId
+              : undefined,
+          title: item.product?.title || "Game",
+          imageSrc: item.product?.imageSrc || item.product?.cover_image_url || "",
+          price: Number(item.product?.price) || 0,
+        };
+      });
     }
     return [];
   }, [isDirectMode, pendingOrderIdQuery, sessionItems, isAuthenticated, cartApiRes, storeCartItems]);
@@ -375,19 +418,22 @@ export default function CheckoutPage() {
     return () => clearInterval(interval);
   }, [qrisModalData?.expiredAt]);
 
-  // Toast feedback state
+  // Bottom-right toast feedback state (single toast source on checkout)
   const [toastMessage, setToastMessage] = React.useState<{
     type: "success" | "error";
     title: string;
     description: string;
   } | null>(null);
 
-  const showToast = (type: "success" | "error", title: string, description: string) => {
-    setToastMessage({ type, title, description });
-    setTimeout(() => {
-      setToastMessage(null);
-    }, 3500);
-  };
+  const showToast = React.useCallback(
+    (type: "success" | "error", title: string, description: string) => {
+      setToastMessage({ type, title, description });
+      setTimeout(() => {
+        setToastMessage(null);
+      }, 3500);
+    },
+    []
+  );
 
   // Watch payment status updates via Realtime SSE & Polling Fallback
   React.useEffect(() => {
@@ -488,6 +534,11 @@ export default function CheckoutPage() {
           : firstItem.productId || firstItem.id
       );
 
+      if (!isMultiItemCart && (!Number.isInteger(numericId) || numericId <= 0)) {
+        setVoucherError("ID produk tidak valid. Silakan ulangi checkout dari halaman game.");
+        return;
+      }
+
       try {
         const orderRes = await createOrderMutation.mutateAsync(
           isMultiItemCart
@@ -497,12 +548,11 @@ export default function CheckoutPage() {
             : isSubscription
             ? {
                 item_type: "subscription",
-                subscription_plan_id:
-                  !isNaN(numericId) && numericId > 0 ? numericId : 1,
+                subscription_plan_id: numericId,
               }
             : {
                 item_type: "product",
-                product_id: !isNaN(numericId) && numericId > 0 ? numericId : 1,
+                product_id: numericId,
               }
         );
 
@@ -627,6 +677,15 @@ export default function CheckoutPage() {
       return;
     }
 
+    if (isAccountSuspended) {
+      showToast(
+        "error",
+        "Akun Ditangguhkan (Suspended)",
+        "Akun Anda sedang ditangguhkan sehingga tidak dapat melakukan checkout atau pembayaran. Silakan hubungi tim support."
+      );
+      return;
+    }
+
     if (checkoutItems.length === 0) {
       showToast("error", "Checkout Kosong", "Tidak ada item untuk dibayar.");
       return;
@@ -637,6 +696,7 @@ export default function CheckoutPage() {
     let targetOrderNumber = activeOrderNumber;
     let primaryGatewayRef = "";
     let primarySnapToken = "";
+    let hasCalledPrimaryPayment = false;
 
     const createdOrdersList: Array<{
       orderId: string;
@@ -686,7 +746,12 @@ export default function CheckoutPage() {
           });
         }
       } catch (cartOrderErr) {
-        console.warn("Backend cart order creation error:", cartOrderErr);
+        const errMsg = axios.isAxiosError(cartOrderErr)
+          ? (cartOrderErr.response?.data as { message?: string })?.message ||
+            "Gagal membuat pesanan keranjang."
+          : "Gagal membuat pesanan keranjang.";
+        showToast("error", "Checkout Ditolak", errMsg);
+        return;
       }
     } else {
       // Single item or direct mode: create order per item
@@ -696,9 +761,17 @@ export default function CheckoutPage() {
         const rawProdId = Number(
           isSubscription
             ? item.subscriptionPlanId || item.productId || String(item.id).replace(/\D/g, "")
-            : item.productId || item.id
+            : item.productId ?? item.id
         );
-        const prodId = !isNaN(rawProdId) && rawProdId > 0 ? rawProdId : 1;
+        if (!Number.isInteger(rawProdId) || rawProdId <= 0) {
+          showToast(
+            "error",
+            "Data Produk Tidak Valid",
+            "ID produk tidak ditemukan. Silakan ulangi checkout dari halaman detail game."
+          );
+          return;
+        }
+        const prodId = rawProdId;
 
         try {
           const orderRes = await createOrderMutation.mutateAsync(
@@ -725,6 +798,9 @@ export default function CheckoutPage() {
 
             let gRef = "";
             try {
+              if (oId === targetOrderId) {
+                hasCalledPrimaryPayment = true;
+              }
               const payRes = await createPaymentMutation.mutateAsync({
                 orderId: oId,
                 paymentMethod: "midtrans",
@@ -750,7 +826,12 @@ export default function CheckoutPage() {
                 }
               }
             } catch (payErr) {
-              console.warn("Backend createPayment fallback:", payErr);
+              const errMsg = axios.isAxiosError(payErr)
+                ? (payErr.response?.data as { message?: string })?.message ||
+                  "Gagal memproses pembayaran di server."
+                : "Gagal memproses pembayaran di server.";
+              showToast("error", "Pembayaran Gagal", errMsg);
+              return;
             }
 
             createdOrdersList.push({
@@ -761,7 +842,12 @@ export default function CheckoutPage() {
             });
           }
         } catch (orderErr) {
-          console.warn("Backend order creation error:", orderErr);
+          const errMsg = axios.isAxiosError(orderErr)
+            ? (orderErr.response?.data as { message?: string })?.message ||
+              "Gagal membuat pesanan di server."
+            : "Gagal membuat pesanan di server.";
+          showToast("error", "Checkout Ditolak", errMsg);
+          return;
         }
       }
 
@@ -781,27 +867,33 @@ export default function CheckoutPage() {
       }
     }
 
-    // Trigger Payment
+    // Trigger Payment (strictly requires a real persisted backend order & payment token)
     if (selectedPayment === "midtrans") {
+      if (!targetOrderId) {
+        showToast(
+          "error",
+          "Pesanan Tidak Ditemukan",
+          "Gagal mencatat pesanan di server. Silakan coba lagi."
+        );
+        return;
+      }
+
       try {
         setIsSnapLoading(true);
-        const orderNumber =
-          targetOrderNumber ||
-          activeOrderNumber ||
-          `GZG-${Date.now().toString().slice(-6)}`;
 
         showToast(
           "success",
           "Menyiapkan Transaksi",
-          "Menghubungkan ke Midtrans Sandbox Gateway..."
+          "Menghubungkan ke Midtrans Payment Gateway..."
         );
 
         let snapToken = primarySnapToken;
         let gatewayRef = primaryGatewayRef;
 
-        // Attempt 1: Call Laravel backend payment endpoint to link primary order if not already obtained
-        if (targetOrderId && !snapToken) {
+        // Call Laravel backend payment endpoint to link primary order if not already called
+        if (!snapToken && !hasCalledPrimaryPayment) {
           try {
+            hasCalledPrimaryPayment = true;
             const paymentRes = await createPaymentMutation.mutateAsync({
               orderId: targetOrderId,
               paymentMethod: "midtrans",
@@ -824,27 +916,22 @@ export default function CheckoutPage() {
               }
             }
           } catch (payErr) {
-            console.warn("Backend createPayment fallback:", payErr);
+            const errMsg = axios.isAxiosError(payErr)
+              ? (payErr.response?.data as { message?: string })?.message ||
+                "Gagal membuat sesi pembayaran di server."
+              : "Gagal membuat sesi pembayaran di server.";
+            showToast("error", "Pembayaran Ditolak", errMsg);
+            return;
           }
         }
 
-        // Attempt 2: Next.js API /api/midtrans/token with orderNumber & customer info
         if (!snapToken) {
-          const snapData = await createSnapToken({
-            order_id: orderNumber,
-            gross_amount: totalBelanja,
-            items: checkoutItems.map((item) => ({
-              id: item.productId || item.id,
-              name: item.title,
-              price: item.price,
-              quantity: 1,
-            })),
-            customer_details: {
-              first_name: authUser?.name || "Customer",
-              email: authUser?.email || "customer@gamezygo.com",
-            },
-          });
-          snapToken = snapData.token;
+          showToast(
+            "error",
+            "Token Pembayaran Tidak Tersedia",
+            "Server tidak mengembalikan Snap token. Silakan coba lagi beberapa saat."
+          );
+          return;
         }
 
         if (snapToken) {
@@ -1269,9 +1356,25 @@ export default function CheckoutPage() {
                     key={`checkout-item-${item.id}-${idx}`}
                     className="w-full bg-surface-secondary-default rounded-lg p-2 flex items-center gap-4 transition-all duration-150 hover:border-white/10 select-none"
                   >
-                    {/* Thumbnail Cover Game */}
+                    {/* Thumbnail Cover Game / Subscription Bundle Badge */}
                     <div className="w-16.25 h-17.5 rounded-md overflow-hidden shrink-0 bg-deep-blue-950 relative flex items-center justify-center">
-                      {item.imageSrc ? (
+                      {item.itemType === "subscription" || String(item.id).startsWith("sub-") ? (
+                        <div className="w-full h-full border border-indigo-400/30 flex flex-col items-center justify-center gap-1 text-indigo-200">
+                          <svg
+                            className="w-6 h-6 text-indigo-300"
+                            fill="none"
+                            viewBox="0 0 24 24"
+                            stroke="currentColor"
+                            strokeWidth="1.8"
+                          >
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z"
+                            />
+                          </svg>
+                        </div>
+                      ) : item.imageSrc ? (
                         <Image
                           src={item.imageSrc}
                           alt={item.title}
@@ -1291,9 +1394,16 @@ export default function CheckoutPage() {
 
                     {/* Title & Price */}
                     <div className="flex flex-col items-start justify-center gap-3 min-w-0">
-                      <h3 className="text-body-md font-semibold text-gray-50 leading-snug">
-                        {item.title}
-                      </h3>
+                      <div className="flex items-center flex-wrap gap-2">
+                        <h3 className="text-body-md font-semibold text-gray-50 leading-snug">
+                          {item.title}
+                        </h3>
+                        {item.isPreOrder && (
+                          <Pill variant="warning" size="xs" className="px-2 py-0.5">
+                            Pre-Order
+                          </Pill>
+                        )}
+                      </div>
                       <span className="text-body-sm text-gray-400 font-normal">
                         {formatRupiah(item.price)}
                       </span>
@@ -1409,6 +1519,15 @@ export default function CheckoutPage() {
                 </span>
               </div>
 
+              {isAccountSuspended && (
+                <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-body-xs text-amber-200 leading-relaxed">
+                  <span className="font-semibold text-amber-100 block mb-0.5">
+                    Akun Ditangguhkan (Suspended)
+                  </span>
+                  Akun Anda sedang ditangguhkan dan tidak dapat melakukan transaksi checkout atau pembayaran. Silakan hubungi tim support Gamezygo.
+                </div>
+              )}
+
               {/* PAY BUTTON */}
               <Button
                 type="button"
@@ -1416,6 +1535,7 @@ export default function CheckoutPage() {
                 size="md"
                 onClick={handlePay}
                 disabled={
+                  isAccountSuspended ||
                   isSnapLoading ||
                   createOrderMutation.isPending ||
                   createPaymentMutation.isPending ||
@@ -1424,13 +1544,15 @@ export default function CheckoutPage() {
                 className="w-full flex items-center justify-center gap-2 py-3.5 "
               >
                 <span>
-                  {isSnapLoading
+                  {isAccountSuspended
+                    ? "Akun Suspended — Pembayaran Diblokir"
+                    : isSnapLoading
                     ? "Membuka Midtrans Snap..."
                     : createOrderMutation.isPending || createPaymentMutation.isPending
                     ? "Menyiapkan Transaksi..."
                     : `Bayar ${formatRupiah(totalBelanja)}`}
                 </span>
-                <ArrowRightIcon className="w-4 h-4 text-white" />
+                {!isAccountSuspended && <ArrowRightIcon className="w-4 h-4 text-white" />}
               </Button>
             </div>
           </div>
@@ -1596,7 +1718,7 @@ export default function CheckoutPage() {
           </div>
         )}
 
-        {/* Toast Feedback Notification */}
+        {/* Toast Feedback Notification (Bottom-Right) */}
         {toastMessage && (
           <div className="fixed top-4 left-4 right-4 md:top-auto md:left-auto md:bottom-6 md:right-6 z-50 md:w-auto md:min-w-80 md:max-w-105 animate-fade-in">
             <Toast

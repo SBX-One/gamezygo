@@ -636,27 +636,78 @@ export default function BundlePage() {
     }
   }, [userSubRes]);
 
+  // Dynamic Active Subscription Summary from API (BUG-074)
+  const activeSubData = userSubRes?.data || null;
+  const activeSubPlanName =
+    activeSubData?.subscription_plan?.name || "Paket Aktif";
+  const activeSubDays =
+    activeSubData?.subscription_plan?.duration_days ??
+    activeSubData?.subscription_plan?.duration;
+  const activeSubPrice =
+    typeof activeSubData?.subscription_plan?.price === "number"
+      ? formatRupiah(activeSubData.subscription_plan.price)
+      : "-";
+  const activeSubPeriod = activeSubDays
+    ? activeSubDays % 30 === 0
+      ? `/ ${activeSubDays / 30} Bulan`
+      : `/ ${activeSubDays} Hari`
+    : "/ Bulan";
+  const activeSubRemainingDays = (() => {
+    if (!activeSubData?.expires_at) return null;
+    const expiryTs = new Date(activeSubData.expires_at).getTime();
+    if (Number.isNaN(expiryTs)) return null;
+    return Math.max(0, Math.ceil((expiryTs - Date.now()) / (1000 * 60 * 60 * 24)));
+  })();
+  const activeSubExpiryInfo =
+    activeSubRemainingDays !== null
+      ? `Berakhir dalam ${activeSubRemainingDays} hari`
+      : "Langganan Aktif";
+  const activeSubDateRange = (() => {
+    const fmt = (iso?: string) => {
+      if (!iso) return null;
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return null;
+      const dd = String(d.getDate()).padStart(2, "0");
+      const mm = String(d.getMonth() + 1).padStart(2, "0");
+      const yyyy = d.getFullYear();
+      return `${dd}/${mm}/${yyyy}`;
+    };
+    const start = fmt(activeSubData?.started_at);
+    const end = fmt(activeSubData?.expires_at);
+    if (start && end) return `${start} - ${end}`;
+    if (end) return `Aktif hingga ${end}`;
+    return "-";
+  })();
+
   // Dynamic Pricing Plans from API or fallback
   const pricingPlans = React.useMemo(() => {
     if (subscriptionPlansRes?.data && subscriptionPlansRes.data.length > 0) {
-      return subscriptionPlansRes.data.map((plan, idx) => ({
-        id: String(plan.id),
-        numericId: plan.id,
-        rawPrice: plan.price,
-        type: (idx === 1 ? "primary" : "secondary") as "primary" | "secondary",
-        title: plan.name,
-        price: formatRupiah(plan.price),
-        period: `/${plan.duration ? `${plan.duration} Hari` : "Bulan"}`,
-        features:
-          plan.subscription_plan_features && plan.subscription_plan_features.length > 0
-            ? plan.subscription_plan_features.map((f) => f.feature)
-            : [
-                "Mainkan Game Lebih Banyak",
-                "Akses Seluruh Koleksi Paket",
-                "Update Game Otomatis",
-                "Dukungan CS 24/7",
-              ],
-      }));
+      return subscriptionPlansRes.data.map((plan, idx) => {
+        const planDays = plan.duration_days ?? plan.duration;
+        const planPeriod = planDays
+          ? planDays % 30 === 0
+            ? `/ ${planDays / 30} Bulan`
+            : `/ ${planDays} Hari`
+          : "/ Bulan";
+        return {
+          id: String(plan.id),
+          numericId: plan.id,
+          rawPrice: plan.price,
+          type: (idx === 1 ? "primary" : "secondary") as "primary" | "secondary",
+          title: plan.name,
+          price: formatRupiah(plan.price),
+          period: planPeriod,
+          features:
+            plan.subscription_plan_features && plan.subscription_plan_features.length > 0
+              ? plan.subscription_plan_features.map((f) => f.feature)
+              : [
+                  "Mainkan Game Lebih Banyak",
+                  "Akses Seluruh Koleksi Paket",
+                  "Update Game Otomatis",
+                  "Dukungan CS 24/7",
+                ],
+        };
+      });
     }
     return [
       {
@@ -726,8 +777,7 @@ export default function BundlePage() {
     const planNumericId = plan.numericId || Number(plan.id.replace(/\D/g, "")) || 1;
     const planItemId = `sub-${planNumericId}`;
     const planTitle = `Paket Langganan ${plan.title}`;
-    const coverImage =
-      "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/271590/library_600x900_2x.jpg";
+    const coverImage = "";
 
     // 1. Reset stale previous checkout order details before direct bundle checkout
     clearOrderDetails();
@@ -988,8 +1038,12 @@ export default function BundlePage() {
         launcher: item.product_launcher_category?.name || "Steam",
       }));
     }
+    // Never fall back to fake mock slugs for logged-in subscribers (BUG-086)
+    if (isLoggedIn) {
+      return [];
+    }
     return BUNDLE_GAMES;
-  }, [subsProductsList]);
+  }, [subsProductsList, isLoggedIn]);
 
   const filteredGames: BundleGame[] = React.useMemo(() => {
     let list = [...bundleGames];
@@ -1368,18 +1422,17 @@ export default function BundlePage() {
               {/* TOP: ACTIVE SUBSCRIPTION STATUS CARD */}
               <PricingCard
                 type="paid"
-                title="Paket 2"
-                price="IDR 200,000"
-                period="/ Month"
-                expiryInfo="Berakhir dalam 30 hari"
-                dateRangeInfo="22/07/2026 - 22/08/2026"
+                title={activeSubPlanName}
+                price={activeSubPrice}
+                period={activeSubPeriod}
+                expiryInfo={activeSubExpiryInfo}
+                dateRangeInfo={activeSubDateRange}
                 actionText="Perbarui Sekarang"
                 onActionClick={() => setIsSubsModalOpen(true)}
                 secondaryActionText="Hubungi Admin"
                 onSecondaryActionClick={() =>
                   handleToast("Membuka chat admin Telegram...")
                 }
-                
               />
              <div className=" grid gap-10">
   
@@ -1694,91 +1747,48 @@ export default function BundlePage() {
                   <div className="flex items-center gap-3">
                     <CrownIcon className="text-gray-400 w-5 h-5 shrink-0" />
                     <span className="font-semibold text-gray-50 text-body-md">
-                      {activeSubPlan}
+                      {activeSubPlanName}
                     </span>
                   </div>
                   <span className="font-semibold text-gray-50 text-body-md">
-                    30 hari
+                    {activeSubRemainingDays !== null
+                      ? `${activeSubRemainingDays} hari`
+                      : "-"}
                   </span>
                 </div>
               </div>
 
-              {/* Pilihan Paket Modal (Horizontal PricingCards) */}
+              {/* Pilihan Paket Modal (Dynamic Horizontal PricingCards from API — BUG-085) */}
               <div className="flex flex-col gap-4">
-                <PricingCard
-                  direction="horizontal"
-                  type={activeSubPlan === "Paket 1" ? "primary" : "secondary"}
-                  title="Paket 1"
-                  price="IDR 50,000"
-                  period="/ Month"
-                  features={[
-                    "Mainkan Game Lebih Banyak",
-                    "Akses Koleksi Game Paket",
-                    "Akses Instan Tanpa Antrean",
-                    "Dukungan CS 24/7",
-                  ]}
-                  actionText="Subscribe"
-                  onActionClick={() => {
-                    handleSubscribeToPlan({
-                      id: "plan-1",
-                      numericId: 1,
-                      title: "Paket 1",
-                      price: "IDR 50,000",
-                      rawPrice: 50000,
-                    });
-                  }}
-                  className="w-full"
-                />
+                {pricingPlans.map((plan) => {
+                  const isCurrentPlan =
+                    (activeSubData?.subscription_plan_id != null &&
+                      activeSubData.subscription_plan_id === plan.numericId) ||
+                    activeSubPlanName.toLowerCase() === plan.title.toLowerCase();
 
-                <PricingCard
-                  direction="horizontal"
-                  type={activeSubPlan === "Paket 2" ? "primary" : "secondary"}
-                  title="Paket 2"
-                  price="IDR 150,000"
-                  period="/ Month"
-                  features={[
-                    "Mainkan Game Lebih Banyak",
-                    "Akses Seluruh Koleksi Paket",
-                    "Update Game Otomatis",
-                    "Dukungan CS 24/7",
-                  ]}
-                  actionText="Subscribe"
-                  onActionClick={() => {
-                    handleSubscribeToPlan({
-                      id: "plan-2",
-                      numericId: 2,
-                      title: "Paket 2",
-                      price: "IDR 150,000",
-                      rawPrice: 150000,
-                    });
-                  }}
-                  className="w-full"
-                />
-
-                <PricingCard
-                  direction="horizontal"
-                  type={activeSubPlan === "Paket 3" ? "primary" : "secondary"}
-                  title="Paket 3"
-                  price="IDR 200,000"
-                  period="/ Month"
-                  features={[
-                    "Mainkan Game Lebih Banyak",
-                    "Semua Fitur VIP & Akses Prioritas",
-                    "Update Game Otomatis",
-                    "Dukungan CS 24/7",
-                  ]}
-                  actionText="Subscribe"
-                  onActionClick={() => {
-                    handleSubscribeToPlan({
-                      id: "plan-3",
-                      numericId: 3,
-                      title: "Paket 3",
-                      price: "IDR 200,000",
-                      rawPrice: 200000,
-                    });
-                  }}
-                  className="w-full"
-                />
+                  return (
+                    <PricingCard
+                      key={plan.id}
+                      direction="horizontal"
+                      type={isCurrentPlan ? "primary" : "secondary"}
+                      title={plan.title}
+                      price={plan.price}
+                      period={plan.period}
+                      features={plan.features}
+                      actionText={isCurrentPlan ? "Perpanjang" : "Subscribe"}
+                      onActionClick={() => {
+                        handleSubscribeToPlan({
+                          id: plan.id,
+                          numericId: plan.numericId,
+                          title: plan.title,
+                          price: plan.price,
+                          rawPrice: plan.rawPrice,
+                        });
+                      }}
+                      className="w-full"
+                    />
+                  );
+                })}
               </div>
             </div>
           </div>

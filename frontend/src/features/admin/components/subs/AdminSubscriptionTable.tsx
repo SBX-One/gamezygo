@@ -52,7 +52,7 @@ export function AdminSubscriptionTable({
             <tr className="border-b border-deep-blue-700 text-label-xs font-semibold text-gray-300 select-none">
               <th className="py-4 px-6 font-semibold">User ID</th>
               <th className="py-4 px-6 font-semibold">User Email</th>
-              <th className="py-4 px-6 font-semibold">Account Created</th>
+              <th className="py-4 px-6 font-semibold">Tipe Subs</th>
               <th className="py-4 px-6 font-semibold">Subs End</th>
               <th className="py-4 px-6 text-right w-12" aria-label="Aksi" />
             </tr>
@@ -75,9 +75,9 @@ export function AdminSubscriptionTable({
                   {sub.email}
                 </td>
 
-                {/* Column 3: Account Created */}
-                <td className="py-4 px-6 text-gray-400 text-label-xs sm:text-sm font-mono">
-                  {sub.accountCreated}
+                {/* Column 3: Tipe Subs */}
+                <td className="py-4 px-6 text-gray-300 text-label-xs sm:text-sm font-medium">
+                  {sub.planName || sub.plan_name || "-"}
                 </td>
 
                 {/* Column 4: Subs End */}

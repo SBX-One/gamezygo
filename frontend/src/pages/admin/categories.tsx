@@ -95,11 +95,6 @@ export default function AdminCategoriesPage() {
       serverResult?.productCategories ??
       categories.filter((c) => c.scope === "product");
 
-    const defaultGenreSubs = GENRE_CHOICES.map((name, idx) => ({
-      id: `default-genre-${idx}`,
-      name,
-    }));
-
     const defaultLauncherSubs = LAUNCHER_CHOICES.map((name, idx) => ({
       id: `default-launcher-${idx}`,
       name,
@@ -108,19 +103,43 @@ export default function AdminCategoriesPage() {
     const existingGenre = rawList.find(
       (c) => c.title.trim().toLowerCase() === "genre"
     );
+
+    // Collect real flat root genres from DB (seeded with parent_id = null, no sub-categories)
+    const flatRootGenres = rawList.filter((c) => {
+      const lower = c.title.trim().toLowerCase();
+      return (
+        lower !== "genre" &&
+        lower !== "launcher" &&
+        lower !== "platform" &&
+        lower !== "promotion" &&
+        (!c.subCategories || c.subCategories.length === 0)
+      );
+    });
+
+    const mergedGenreSubs: SubCategoryItem[] = [];
+    const seenGenreNames = new Set<string>();
+    const pushUniqueSub = (sub: SubCategoryItem) => {
+      const key = sub.name.trim().toLowerCase();
+      if (!key || seenGenreNames.has(key)) return;
+      seenGenreNames.add(key);
+      mergedGenreSubs.push(sub);
+    };
+
+    (existingGenre?.subCategories ?? []).forEach(pushUniqueSub);
+    flatRootGenres.forEach((g) => {
+      pushUniqueSub({ id: g.id, name: g.title });
+    });
+
     const genreGroup = existingGenre
       ? {
           ...existingGenre,
-          subCategories:
-            existingGenre.subCategories.length > 0
-              ? existingGenre.subCategories
-              : defaultGenreSubs,
+          subCategories: mergedGenreSubs,
         }
       : {
           id: "virtual-genre",
           title: "Genre",
           scope: "product" as const,
-          subCategories: defaultGenreSubs,
+          subCategories: mergedGenreSubs,
         };
 
     const existingLauncher = rawList.find((c) => {
@@ -152,13 +171,15 @@ export default function AdminCategoriesPage() {
       subCategories: [],
     };
 
+    const flatRootGenreIds = new Set(flatRootGenres.map((g) => g.id));
     const otherGroups = rawList.filter((c) => {
       const lower = c.title.trim().toLowerCase();
       return (
         lower !== "genre" &&
         lower !== "launcher" &&
         lower !== "platform" &&
-        lower !== "promotion"
+        lower !== "promotion" &&
+        !flatRootGenreIds.has(c.id)
       );
     });
 

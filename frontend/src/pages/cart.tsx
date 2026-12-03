@@ -65,6 +65,7 @@ export interface CartItemData {
   originalPrice: number;
   originalPriceFormatted: string;
   price: number;
+  isPreOrder?: boolean;
 }
 
 const formatCurrency = (amount: number): string => {
@@ -122,15 +123,29 @@ export default function CartPage() {
             const nameMatch = ownedGameIds.has(item.name.toLowerCase().trim());
             return !idMatch && !nameMatch;
           })
-          .map((item) => ({
-            id: String(item.id),
-            title: item.name,
-            imageSrc: item.thumbnail || "",
-            discount: formatDiscount(item.discount),
-            originalPrice: item.price,
-            originalPriceFormatted: formatRupiah(item.price),
-            price: item.discount_price > 0 ? item.discount_price : item.price,
-          }));
+          .map((item) => {
+            const raw = item as unknown as {
+              is_pre_order?: boolean | number;
+              is_preorder?: boolean | number;
+              status?: string;
+            };
+            const isPreOrder = Boolean(
+              raw.is_pre_order ||
+                raw.is_preorder ||
+                raw.status?.toLowerCase() === "pre-order" ||
+                raw.status?.toLowerCase() === "pre_order"
+            );
+            return {
+              id: String(item.id),
+              title: item.name,
+              imageSrc: item.thumbnail || "",
+              discount: formatDiscount(item.discount),
+              originalPrice: item.price,
+              originalPriceFormatted: formatRupiah(item.price),
+              price: item.discount_price > 0 ? item.discount_price : item.price,
+              isPreOrder,
+            };
+          });
       }
       // While API is loading for authenticated user, do NOT flash stale local storage items
       if (isCartApiLoading) {
@@ -145,25 +160,38 @@ export default function CartPage() {
         const nameMatch = ownedGameIds.has((item.product?.title || "").toLowerCase().trim());
         return !idMatch && !nameMatch;
       })
-      .map((item) => ({
-        id: String(item.productId),
-        title: item.product?.title || "Game",
-        imageSrc: item.product?.imageSrc || item.product?.cover_image_url || "",
-        discount: item.product?.discount || "",
-        originalPrice: item.product?.originalPrice || item.product?.price || 0,
-        originalPriceFormatted: formatRupiah(item.product?.originalPrice || item.product?.price || 0),
-        price: item.product?.price || 0,
-      }));
+      .map((item) => {
+        const raw = (item.product || {}) as unknown as {
+          isPreOrder?: boolean;
+          is_pre_order?: boolean | number;
+          status?: string;
+        };
+        const isPreOrder = Boolean(
+          raw.isPreOrder ||
+            raw.is_pre_order ||
+            raw.status?.toLowerCase() === "pre-order" ||
+            raw.status?.toLowerCase() === "pre_order"
+        );
+        return {
+          id: String(item.productId),
+          title: item.product?.title || "Game",
+          imageSrc: item.product?.imageSrc || item.product?.cover_image_url || "",
+          discount: item.product?.discount || "",
+          originalPrice: item.product?.originalPrice || item.product?.price || 0,
+          originalPriceFormatted: formatRupiah(item.product?.originalPrice || item.product?.price || 0),
+          price: item.product?.price || 0,
+          isPreOrder,
+        };
+      });
   }, [isAuthenticated, cartApiRes, isCartApiLoading, storeCartItems, ownedGameIds, isCartItemAvailable]);
 
-  // Auto-prune de-listed, archived, or unavailable items from cart & notify user (BUG-014)
+  // Auto-prune de-listed, archived, or unavailable items from cart & notify user (BUG-014 / BUG-072)
   const notifiedUnavailableRef = React.useRef<Set<string>>(new Set());
   React.useEffect(() => {
-    if (!isAuthenticated || !cartApiRes?.data?.items) return;
+    if (!isAuthenticated || !cartApiRes?.data) return;
 
-    const unavailableItems = cartApiRes.data.items.filter(
-      (item) => !isCartItemAvailable(item)
-    );
+    const apiItems = cartApiRes.data.items ?? [];
+    const unavailableItems = apiItems.filter((item) => !isCartItemAvailable(item));
 
     if (unavailableItems.length > 0) {
       const newlyDetected = unavailableItems.filter(
@@ -184,31 +212,46 @@ export default function CartPage() {
       }
     }
 
-    // Detect items silently pruned by backend (e.g. archived/delisted before GET /user/cart)
-    const apiIds = new Set(cartApiRes.data.items.map((i) => String(i.id)));
-    const prunedFromServer = storeCartItems.filter((localItem) => {
-      const idStr = String(localItem.productId);
-      const titleLower = (localItem.product?.title || "").toLowerCase().trim();
-      const isOwned =
-        ownedGameIds.has(idStr) || (titleLower ? ownedGameIds.has(titleLower) : false);
-      return !isOwned && !apiIds.has(idStr) && !notifiedUnavailableRef.current.has(idStr);
-    });
+    // Notify explicitly removed unavailable items reported by backend (never misclassify pending orders)
+    const removedFromServer = (
+      cartApiRes.data as {
+        removed_unavailable_items?: Array<{ id?: number | string; name?: string }>;
+      }
+    )?.removed_unavailable_items;
 
-    if (prunedFromServer.length > 0) {
-      prunedFromServer.forEach((item) => {
-        notifiedUnavailableRef.current.add(String(item.productId));
-        removeItemFromStore(String(item.productId));
+    if (Array.isArray(removedFromServer) && removedFromServer.length > 0) {
+      const newlyRemoved = removedFromServer.filter((item) => {
+        const key = String(item.id ?? item.name ?? "");
+        return key && !notifiedUnavailableRef.current.has(key);
       });
-      const names = prunedFromServer
-        .map((i) => `"${i.product?.title || "Produk"}"`)
-        .join(", ");
-      setToastMessage({
-        type: "error",
-        title: "Produk Tidak Tersedia",
-        description: `${names} sudah tidak tersedia (diarsipkan/di-delist) dan telah dihapus dari keranjang Anda.`,
-      });
+
+      if (newlyRemoved.length > 0) {
+        newlyRemoved.forEach((item) => {
+          const key = String(item.id ?? item.name ?? "");
+          notifiedUnavailableRef.current.add(key);
+          if (item.id !== undefined) {
+            removeItemFromStore(String(item.id));
+          }
+        });
+        const names = newlyRemoved
+          .map((i) => `"${i.name || "Produk"}"`)
+          .join(", ");
+        setToastMessage({
+          type: "error",
+          title: "Produk Tidak Tersedia",
+          description: `${names} sudah tidak tersedia (diarsipkan/di-delist) dan telah dihapus dari keranjang Anda.`,
+        });
+      }
     }
-  }, [isAuthenticated, cartApiRes?.data?.items, storeCartItems, ownedGameIds, isCartItemAvailable, removeCartMutation, removeItemFromStore]);
+
+    // Silently sync local store so stale items (e.g. moved to pending order) do not linger
+    const apiIds = new Set(apiItems.map((i) => String(i.id)));
+    storeCartItems.forEach((localItem) => {
+      if (!apiIds.has(String(localItem.productId))) {
+        removeItemFromStore(String(localItem.productId));
+      }
+    });
+  }, [isAuthenticated, cartApiRes?.data, storeCartItems, isCartItemAvailable, removeCartMutation, removeItemFromStore]);
 
   // Auto-cleanup: If backend cart database returns items that the user already owns in Library,
   // silently delete them from the database so cart in DB stays clean!
@@ -439,6 +482,7 @@ export default function CartPage() {
                     title={item.title}
                     imageSrc={item.imageSrc}
                     discount={item.discount}
+                    isPreOrder={item.isPreOrder}
                     originalPrice={item.originalPriceFormatted}
                     price={formatCurrency(item.price)}
                     onBuyNow={() => handleBuyNow(item)}

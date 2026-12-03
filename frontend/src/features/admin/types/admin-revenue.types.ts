@@ -10,13 +10,21 @@ export interface IncomeSpreadSegment {
   color: string;
 }
 
+export type RevenueProductStatus =
+  | "pre-order"
+  | "listing"
+  | "draft"
+  | "archived"
+  | "pending"
+  | "completed";
+
 export interface RevenueProductItem {
   id: string;
   name: string;
   totalSell: string;
   totalRevenue: string;
   date: string;
-  status: "pending" | "completed";
+  status: RevenueProductStatus;
 }
 
 export interface BundleStatisticData {

@@ -10,6 +10,7 @@ import {
 } from "../../../types/admin-add-product.types";
 import {
   useAdminInstructions,
+  useAdminInstructionDetail,
   useCreateAdminInstruction,
 } from "@/hooks/use-admin-instructions";
 import { toast } from "@/stores/use-toast-store";
@@ -115,6 +116,13 @@ export function AdminAddProductInstructionTemplate({
 }: AdminAddProductInstructionTemplateProps) {
   const router = useRouter();
   const { data: instructionsResult } = useAdminInstructions({ per_page: 100 });
+  const selectedTemplateId = formData.selectedTemplate?.id || "";
+  const isValidNumericTemplateId = Boolean(
+    selectedTemplateId && /^\d+$/.test(String(selectedTemplateId))
+  );
+  const { data: selectedTemplateDetail } = useAdminInstructionDetail(
+    isValidNumericTemplateId ? selectedTemplateId : undefined
+  );
   const createInstructionMutation = useCreateAdminInstruction();
 
   const templates: InstructionTemplateItem[] = React.useMemo(() => {
@@ -144,24 +152,66 @@ export function AdminAddProductInstructionTemplate({
   const [isCreateModalOpen, setIsCreateModalOpen] = React.useState(false);
   const [searchQuery, setSearchQuery] = React.useState("");
 
-  // Hydrate selectedTemplate with full steps/metadata from live DB list once loaded
+  // Hydrate selectedTemplate with full steps/metadata from live DB detail endpoint (BUG-076)
   React.useEffect(() => {
-    if (!templates.length) return;
     const selectedId = formData.selectedTemplate?.id;
     if (!selectedId) return;
-    const match = templates.find((t) => String(t.id) === String(selectedId));
-    if (
-      match &&
-      (match.title !== formData.selectedTemplate?.title ||
-        match.steps.length !== formData.selectedTemplate?.steps.length ||
-        match.createdAt !== formData.selectedTemplate?.createdAt)
-    ) {
+
+    const listMatch = templates.find((t) => String(t.id) === String(selectedId));
+    const detailMatchesSelected =
+      selectedTemplateDetail && String(selectedTemplateDetail.id) === String(selectedId);
+
+    const resolvedContent =
+      (detailMatchesSelected ? selectedTemplateDetail.content : undefined) ||
+      listMatch?.content ||
+      formData.selectedTemplate?.content;
+    const resolvedSteps =
+      detailMatchesSelected &&
+      Array.isArray(selectedTemplateDetail.steps) &&
+      selectedTemplateDetail.steps.length > 0
+        ? selectedTemplateDetail.steps
+        : listMatch?.steps || formData.selectedTemplate?.steps || [];
+    const resolvedTitle =
+      (detailMatchesSelected ? selectedTemplateDetail.title : undefined) ||
+      listMatch?.title ||
+      formData.selectedTemplate?.title ||
+      "Untitled Instruction";
+    const resolvedCreatedAt =
+      (detailMatchesSelected ? selectedTemplateDetail.createdAt : undefined) ||
+      listMatch?.createdAt ||
+      formData.selectedTemplate?.createdAt ||
+      "-";
+    const resolvedLastEdit =
+      (detailMatchesSelected ? selectedTemplateDetail.lastEdit : undefined) ||
+      listMatch?.lastEdit ||
+      formData.selectedTemplate?.lastEdit ||
+      "Baru saja";
+    const resolvedBadge: "Listed" | "Draft" =
+      (detailMatchesSelected ? selectedTemplateDetail.badge : listMatch?.badge) === "Draft"
+        ? "Draft"
+        : "Listed";
+
+    const hasDiff =
+      resolvedTitle !== formData.selectedTemplate?.title ||
+      resolvedContent !== formData.selectedTemplate?.content ||
+      resolvedSteps.length !== (formData.selectedTemplate?.steps?.length ?? 0) ||
+      resolvedCreatedAt !== formData.selectedTemplate?.createdAt;
+
+    if (hasDiff) {
       onChange({
-        selectedTemplate: match,
+        selectedTemplate: {
+          id: String(selectedId),
+          title: resolvedTitle,
+          badge: resolvedBadge,
+          createdAt: resolvedCreatedAt,
+          lastEdit: resolvedLastEdit,
+          content: resolvedContent,
+          steps: resolvedSteps,
+        },
         hasInstructionTemplate: true,
       });
     }
-  }, [templates, formData.selectedTemplate, onChange]);
+  }, [templates, selectedTemplateDetail, formData.selectedTemplate, onChange]);
 
   // Auto-select template if newTemplateId is passed via router query
   React.useEffect(() => {

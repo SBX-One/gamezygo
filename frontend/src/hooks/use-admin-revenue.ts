@@ -131,17 +131,37 @@ function transformTables(rawData?: AdminRevenueApiResponse["data"]) {
           // keep fallback
         }
 
-        const prodWithId = prod as { id?: number | string };
+        const prodWithMeta = prod as {
+          id?: number | string;
+          is_pre_order?: boolean | number;
+          is_preorder?: boolean | number;
+        };
+        const rawStatus = String(prod.status || "").trim().toLowerCase();
+        const normalizedStatus: RevenueProductItem["status"] =
+          prodWithMeta.is_pre_order ||
+          prodWithMeta.is_preorder ||
+          rawStatus === "pre-order" ||
+          rawStatus === "pre_order" ||
+          rawStatus === "po"
+            ? "pre-order"
+            : rawStatus === "draft"
+            ? "draft"
+            : rawStatus === "archived" || rawStatus === "archive" || rawStatus === "delisted"
+            ? "archived"
+            : rawStatus === "pending"
+            ? "pending"
+            : "listing";
+
         return {
           id:
-            prodWithId.id !== undefined && prodWithId.id !== null
-              ? String(prodWithId.id)
+            prodWithMeta.id !== undefined && prodWithMeta.id !== null
+              ? String(prodWithMeta.id)
               : `prod-item-${idx}`,
           name: prod.name,
           totalSell: prod.total_sold.toLocaleString("id-ID"),
           totalRevenue: formatRupiah(prod.total_revenue),
           date: formattedDate,
-          status: (prod.status === "pending" ? "pending" : "completed") as "pending" | "completed",
+          status: normalizedStatus,
         };
       })
     : [];
@@ -297,10 +317,10 @@ export function useAdminRevenue(params: AdminRevenueQueryParams = { period: "tod
   };
 }
 
-export function useAdminProductRevenue(slug: string) {
+export function useAdminProductRevenue(slug: string, period?: string) {
   return useQuery({
-    queryKey: ADMIN_REVENUE_KEYS.product(slug),
-    queryFn: () => adminRevenueService.getProductRevenue(slug),
+    queryKey: [...ADMIN_REVENUE_KEYS.product(slug), period ?? "this_week"],
+    queryFn: () => adminRevenueService.getProductRevenue(slug, period),
     enabled: Boolean(slug),
     staleTime: 60 * 1000,
   });

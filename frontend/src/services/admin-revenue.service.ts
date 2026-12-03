@@ -145,9 +145,15 @@ export const adminRevenueService = {
   /**
    * Fetch specific product revenue details
    */
-  async getProductRevenue(slug: string): Promise<AdminProductRevenueDetailResponse["data"]> {
+  async getProductRevenue(
+    slug: string,
+    period?: string
+  ): Promise<AdminProductRevenueDetailResponse["data"]> {
     const response = await apiClient.get<AdminProductRevenueDetailResponse>(
-      `/admin/revenue/product/${slug}`
+      `/admin/revenue/product/${slug}`,
+      {
+        params: period ? { period } : undefined,
+      }
     );
 
     return response.data.data;

@@ -277,7 +277,8 @@ export default function AdminEditInstructionPage() {
       return;
     }
 
-    const htmlContent = serializeArticleBlocksToHtml(blocks);
+    const htmlContent =
+      serializeArticleBlocksToHtml(blocks).trim() || `<p>${title.trim()}</p>`;
 
     try {
       await updateMutation.mutateAsync({
@@ -300,8 +301,19 @@ export default function AdminEditInstructionPage() {
           router.push("/admin/instructions");
         }, 500);
       }
-    } catch {
-      toast.error("Gagal menyimpan perubahan instruksi.");
+    } catch (err: unknown) {
+      const rawMsg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        (err instanceof Error ? err.message : null) ||
+        "";
+      const isTechnicalDbError =
+        /sqlstate|unknown column|connection:\s*mysql|sql:\s*insert|sql:\s*update|integrity constraint/i.test(
+          rawMsg
+        );
+      const safeMsg = isTechnicalDbError
+        ? "Gagal menyimpan perubahan instruksi karena kendala struktur database server. Silakan hubungi tim backend untuk menjalankan migrasi."
+        : rawMsg || "Gagal menyimpan perubahan instruksi.";
+      toast.error(safeMsg);
     }
   };
 
@@ -337,15 +349,6 @@ export default function AdminEditInstructionPage() {
   const headerRight = (
     <div className="hidden md:flex items-center gap-2.5 sm:gap-3 select-none">
       <Button
-        variant="inactive"
-        size="sm"
-        disabled={isSubmitting}
-        onClick={() => submitUpdate(false)}
-      >
-        Save Draft
-      </Button>
-
-      <Button
         variant="primary"
         size="sm"
         disabled={isSubmitting}
@@ -380,7 +383,7 @@ export default function AdminEditInstructionPage() {
           </div>
         ) : (
           <div className="flex flex-col gap-4 sm:gap-5 w-full select-none font-sans pb-16">
-            {/* Mobile/Tablet Action Buttons: Publish placed above Save Draft */}
+            {/* Mobile/Tablet Action Button */}
             <div className="flex md:hidden flex-col gap-2.5 w-full">
               <Button
                 type="button"
@@ -391,16 +394,6 @@ export default function AdminEditInstructionPage() {
                 className="w-full justify-center"
               >
                 Simpan Perubahan
-              </Button>
-              <Button
-                type="button"
-                variant="inactive"
-                size="sm"
-                disabled={isSubmitting}
-                onClick={() => submitUpdate(false)}
-                className="w-full justify-center"
-              >
-                Save Draft
               </Button>
             </div>
 

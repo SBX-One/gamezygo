@@ -148,7 +148,8 @@ export default function AdminAddProductPage() {
       payload.append("name", formData.name.trim());
       payload.append("price", String(cleanPrice));
       payload.append("original_price", String(cleanInitialPrice));
-      payload.append("is_preorder", String(formData.isPreOrder));
+      payload.append("is_pre_order", formData.isPreOrder ? "1" : "0");
+      payload.append("is_preorder", formData.isPreOrder ? "1" : "0");
       payload.append("status", status);
       payload.append("steam_url", formData.storeUrl || "");
       if (!isPreOrderProduct) {
@@ -190,10 +191,12 @@ export default function AdminAddProductPage() {
       name: formData.name.trim(),
       price: cleanPrice,
       original_price: cleanInitialPrice,
+      is_pre_order: formData.isPreOrder ? 1 : 0,
       is_preorder: formData.isPreOrder,
       status: status,
       steam_url: formData.storeUrl,
       image_url: formData.imageSrc,
+      thumbnail: formData.imageSrc,
       genres: formData.genres,
       category_ids: categoryIds,
       launcher_ids: launcherId ? [launcherId] : undefined,

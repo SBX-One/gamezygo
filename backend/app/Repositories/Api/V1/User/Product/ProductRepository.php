@@ -26,11 +26,17 @@ class ProductRepository implements ProductRepositoryInterface
         $priceRange = $filters['price_range'] ?? null;
         $filter = $filters['filter'] ?? null;
         $sortBy = $filters['sort_by'] ?? null;
+        $isPreOrder = array_key_exists('is_pre_order', $filters) && $filters['is_pre_order'] !== null && $filters['is_pre_order'] !== ''
+            ? filter_var($filters['is_pre_order'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE)
+            : null;
 
         return Product::query()
             ->whereNotIn('status', ['archive', 'archived', 'draft', 'unlisted', 'delist'])
             ->whereNull('archived_at')
             ->with(['genreCategories', 'productLauncherCategory'])
+            ->when($isPreOrder !== null, function ($query) use ($isPreOrder) {
+                $query->where('is_pre_order', $isPreOrder);
+            })
             ->when($search, function ($query) use ($search) {
                 $query->where('name', 'like', '%'.$search.'%');
             })
@@ -66,7 +72,7 @@ class ProductRepository implements ProductRepositoryInterface
                         ->orderByDesc('created_at'),
 
                     'coming_soon' => $query
-                        ->where('status', 'pre-order'),
+                        ->where('is_pre_order', true),
 
                     default => null,
                 };
@@ -94,7 +100,7 @@ class ProductRepository implements ProductRepositoryInterface
     {
         return Product::query()
             ->where('slug', $slug)
-            ->whereNotIn('status', ['archive', 'archived', 'draft'])
+            ->whereNotIn('status', ['archive', 'archived', 'draft', 'unlisted', 'delist'])
             ->whereNull('archived_at')
             ->with([
                 'genreCategories',

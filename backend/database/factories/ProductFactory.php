@@ -34,6 +34,7 @@ class ProductFactory extends Factory
             'product_instruction_id' => ProductInstruction::first()?->id ?? ProductInstruction::factory(),
             'steam_url' => fake()->url(),
             'status' => 'listing',
+            'is_pre_order' => false,
             'is_subscription_supported' => fake()->boolean(70),
         ];
     }
@@ -56,14 +57,14 @@ class ProductFactory extends Factory
     public function preOrder(): static
     {
         return $this->state(fn (array $attributes) => [
-            'status' => 'pre-order',
+            'is_pre_order' => true,
         ]);
     }
 
     public function configure(): static
     {
         return $this->afterCreating(function (Product $product) {
-            if ($product->status !== 'pre-order') {
+            if (! $product->is_pre_order) {
                 ProductGameAccount::factory()
                     ->create([
                         'product_id' => $product->id,

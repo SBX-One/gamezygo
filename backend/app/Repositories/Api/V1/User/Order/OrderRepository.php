@@ -49,7 +49,7 @@ class OrderRepository implements OrderRepositoryInterface
      */
     public function createOrderForProduct(User $user, Product $product): Order
     {
-        if (in_array($product->status, ['archive', 'archived', 'draft'], true) || ! empty($product->archived_at)) {
+        if (in_array($product->status, ['archive', 'archived', 'draft', 'unlisted', 'delist'], true) || ! empty($product->archived_at)) {
             throw new \DomainException('Product is currently unavailable.');
         }
 
@@ -109,7 +109,7 @@ class OrderRepository implements OrderRepositoryInterface
         }
 
         $archivedItems = $cartItems->filter(function ($product) {
-            return in_array($product->status, ['archive', 'archived', 'draft'], true) || ! empty($product->archived_at);
+            return in_array($product->status, ['archive', 'archived', 'draft', 'unlisted', 'delist'], true) || ! empty($product->archived_at);
         });
 
         if ($archivedItems->isNotEmpty()) {

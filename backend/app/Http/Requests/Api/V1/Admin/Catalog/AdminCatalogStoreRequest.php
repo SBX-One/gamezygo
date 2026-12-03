@@ -56,7 +56,8 @@ class AdminCatalogStoreRequest extends FormRequest
             'price' => ['required_without:steam_url', 'nullable', 'numeric', 'min:0'],
             'original_price' => ['nullable', 'numeric', 'min:0'],
             'thumbnail' => ['nullable'],
-            'status' => ['nullable', 'string', 'in:published,draft,listing,pre-order,archive,unlisted,delist'],
+            'status' => ['nullable', 'string', 'in:published,draft,listing,archive,unlisted,delist'],
+            'is_pre_order' => ['nullable', 'boolean'],
             'category_ids' => ['nullable', 'array'],
             'category_ids.*' => ['integer', 'exists:genre_categories,id'],
             'launcher_ids' => ['nullable', 'array'],
@@ -85,9 +86,10 @@ class AdminCatalogStoreRequest extends FormRequest
         $validator->after(function ($validator) {
             if ($this->input('status') === 'published') {
                 $hasSteamUrl = $this->filled('steam_url');
+                $isPreOrder = $this->boolean('is_pre_order');
 
                 $gameAccount = $this->input('game_account');
-                if (empty($gameAccount['username']) || empty($gameAccount['password'])) {
+                if (! $isPreOrder && (empty($gameAccount['username']) || empty($gameAccount['password']))) {
                     $validator->errors()->add('game_account', 'Game account username and password are required to publish the product.');
                 }
 

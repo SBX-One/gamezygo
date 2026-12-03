@@ -4,12 +4,15 @@ namespace App\Repositories\Api\V1\Admin\Catalog;
 
 use App\Models\File;
 use App\Models\GenreCategory;
+use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductGameAccount;
 use App\Models\ProductInstruction;
 use App\Models\ProductLauncherCategory;
 use App\Models\ProductSpecificationRequirement;
 use App\Repositories\Contracts\Api\V1\Admin\Catalog\AdminCatalogRepositoryInterface;
+use App\Services\Cache\RedisCacheService;
+use App\Services\Mail\EmailDispatcherService;
 use App\Services\Storage\S3StorageService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\UploadedFile;
@@ -43,6 +46,11 @@ class AdminCatalogRepository implements AdminCatalogRepositoryInterface
             if (empty($filters['status'])) {
                 $query->where('status', '!=', 'archive')
                     ->whereNull('archived_at');
+            }
+
+            // Exclude pre-order products from regular /admin/catalog unless explicitly requested (BUG-080)
+            if (! array_key_exists('is_pre_order', $filters) || $filters['is_pre_order'] === null || $filters['is_pre_order'] === '') {
+                $query->where('is_pre_order', false);
             }
         }
 
@@ -82,8 +90,6 @@ class AdminCatalogRepository implements AdminCatalogRepositoryInterface
                     } elseif ($normalized === 'archive') {
                         $q->orWhere('status', 'archive')
                             ->orWhereNotNull('archived_at');
-                    } elseif ($normalized === 'pre-order') {
-                        $q->orWhere('status', 'pre-order');
                     } elseif ($normalized === 'published' || $normalized === 'listing') {
                         $q->orWhereIn('status', ['listing', 'published'])
                             ->whereNull('archived_at');
@@ -92,6 +98,14 @@ class AdminCatalogRepository implements AdminCatalogRepositoryInterface
                     }
                 }
             });
+        }
+
+        // Filter by pre-order flag
+        if (array_key_exists('is_pre_order', $filters) && $filters['is_pre_order'] !== null && $filters['is_pre_order'] !== '') {
+            $isPreOrder = filter_var($filters['is_pre_order'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            if ($isPreOrder !== null) {
+                $query->where('is_pre_order', $isPreOrder);
+            }
         }
 
         // Filter by min price
@@ -195,6 +209,8 @@ class AdminCatalogRepository implements AdminCatalogRepositoryInterface
             $priceInput = (int) ($data['price'] ?? 0);
             $originalPriceInput = ! empty($data['original_price']) ? (int) $data['original_price'] : $priceInput;
 
+            $isPreOrder = (bool) ($data['is_pre_order'] ?? false);
+
             $product = Product::create([
                 'name' => $productName,
                 'slug' => $slug,
@@ -205,6 +221,7 @@ class AdminCatalogRepository implements AdminCatalogRepositoryInterface
                 'product_instruction_id' => $instructionId,
                 'steam_url' => $data['steam_url'] ?? 'https://store.steampowered.com',
                 'status' => ! empty($data['status']) ? $data['status'] : 'draft',
+                'is_pre_order' => $isPreOrder,
                 'is_subscription_supported' => false,
             ]);
 
@@ -219,7 +236,7 @@ class AdminCatalogRepository implements AdminCatalogRepositoryInterface
             }
 
             // Game account (Do NOT save credentials for pre-order products as per FR-25 / BUG-016)
-            if (($product->status ?? '') !== 'pre-order') {
+            if (! $product->is_pre_order) {
                 if (! empty($data['game_account']['username']) || ! empty($data['game_account']['password'])) {
                     ProductGameAccount::create([
                         'product_id' => $product->id,
@@ -235,6 +252,8 @@ class AdminCatalogRepository implements AdminCatalogRepositoryInterface
             // Thumbnail file
             $this->attachThumbnail($product, $thumbnail);
 
+            app(RedisCacheService::class)->flushTags([RedisCacheService::TAG_PRODUCTS]);
+
             return $this->findProduct($product->id) ?? $product;
         });
     }
@@ -247,8 +266,9 @@ class AdminCatalogRepository implements AdminCatalogRepositoryInterface
     public function updateProduct(Product $product, array $data, mixed $thumbnail = null): Product
     {
         $this->dropLegacyPostgresStatusCheck();
+        $wasPreOrder = (bool) $product->is_pre_order;
 
-        return DB::transaction(function () use ($product, $data, $thumbnail) {
+        $updatedProduct = DB::transaction(function () use ($product, $data, $thumbnail) {
             $updateData = [];
 
             if (! empty($data['name'])) {
@@ -278,20 +298,33 @@ class AdminCatalogRepository implements AdminCatalogRepositoryInterface
             }
 
             if (! empty($data['status'])) {
-                // Prevent premature switch from pre-order to listing without credentials (BUG-017)
-                if ($product->status === 'pre-order' && in_array($data['status'], ['listing', 'published'], true)) {
+                $updateData['status'] = $data['status'];
+            }
+
+            if (array_key_exists('is_pre_order', $data)) {
+                $newIsPreOrder = (bool) $data['is_pre_order'];
+                $targetStatus = $updateData['status'] ?? $product->status;
+
+                // Prevent premature switch from pre-order to regular listed/published without credentials (BUG-017)
+                if ($product->is_pre_order && ! $newIsPreOrder && in_array($targetStatus, ['listing', 'published'], true)) {
                     $hasCredentials = (! empty($data['game_account']['username']) && ! empty($data['game_account']['password']))
                         || $product->gameAccount()->exists();
 
                     if (! $hasCredentials) {
-                        $data['status'] = 'pre-order';
+                        $newIsPreOrder = true;
                     }
                 }
-                $updateData['status'] = $data['status'];
+
+                $updateData['is_pre_order'] = $newIsPreOrder;
             }
 
             if (! empty($updateData)) {
                 $product->update($updateData);
+
+                // Remove product from customer carts if de-listed, archived, or drafted (BUG-014)
+                if (isset($updateData['status']) && in_array($updateData['status'], ['archive', 'archived', 'draft', 'unlisted', 'delist'], true)) {
+                    $product->usersCart()->detach();
+                }
             }
 
             // Categories
@@ -309,7 +342,11 @@ class AdminCatalogRepository implements AdminCatalogRepositoryInterface
             }
 
             // Game account (Do NOT save credentials for pre-order products as per FR-25 / BUG-016)
-            if (($product->status ?? '') !== 'pre-order' && ($updateData['status'] ?? $product->status) !== 'pre-order') {
+            $effectiveIsPreOrder = array_key_exists('is_pre_order', $updateData)
+                ? (bool) $updateData['is_pre_order']
+                : (bool) $product->is_pre_order;
+
+            if (! $effectiveIsPreOrder) {
                 if (isset($data['game_account'])) {
                     if (! empty($data['game_account']['username']) || ! empty($data['game_account']['password'])) {
                         ProductGameAccount::updateOrCreate(
@@ -335,6 +372,36 @@ class AdminCatalogRepository implements AdminCatalogRepositoryInterface
 
             return $this->findProduct($product->id) ?? $product;
         });
+
+        app(RedisCacheService::class)->flushTags([RedisCacheService::TAG_PRODUCTS]);
+
+        // Notify paid pre-order buyers when pre-order transitions to released/listed with credentials (BUG-059)
+        if ($wasPreOrder && ! $updatedProduct->is_pre_order && in_array($updatedProduct->status, ['listing', 'published'], true)) {
+            $account = $updatedProduct->gameAccount;
+            if ($account) {
+                $paidOrders = Order::whereIn('status', ['paid', 'settled', 'completed'])
+                    ->whereHas('items', function ($q) use ($updatedProduct) {
+                        $q->where('purchasable_type', Product::class)
+                            ->where('purchasable_id', $updatedProduct->id);
+                    })
+                    ->with(['user', 'items.purchasable'])
+                    ->get();
+
+                $credentialsPayload = [[
+                    'game_title' => $updatedProduct->name,
+                    'username' => $account->username,
+                    'password' => $account->password,
+                    'access_token' => null,
+                ]];
+
+                $dispatcher = app(EmailDispatcherService::class);
+                foreach ($paidOrders as $paidOrder) {
+                    $dispatcher->sendOrderDeliveryNow($paidOrder, $credentialsPayload);
+                }
+            }
+        }
+
+        return $updatedProduct;
     }
 
     /**
@@ -554,7 +621,7 @@ class AdminCatalogRepository implements AdminCatalogRepositoryInterface
             $originalPrice = $originalPriceClean !== '' ? (int) $originalPriceClean : $price;
 
             $status = isset($headerMap['status']) ? strtolower(trim((string) ($row[$headerMap['status']] ?? 'draft'))) : 'draft';
-            if (! in_array($status, ['draft', 'listing', 'published', 'pre-order', 'archive'])) {
+            if (! in_array($status, ['draft', 'listing', 'published', 'archive'])) {
                 $status = 'draft';
             }
 
@@ -573,8 +640,11 @@ class AdminCatalogRepository implements AdminCatalogRepositoryInterface
             $subSupportedRaw = isset($headerMap['is_subscription_supported']) ? strtolower(trim((string) ($row[$headerMap['is_subscription_supported']] ?? '0'))) : '0';
             $isSubSupported = in_array($subSupportedRaw, ['1', 'true', 'yes', 'ya'], true);
 
-            // Validation for published products: username and password required
-            if ($status === 'published' && ($username === '' || $password === '')) {
+            $preOrderRaw = isset($headerMap['is_pre_order']) ? strtolower(trim((string) ($row[$headerMap['is_pre_order']] ?? '0'))) : '0';
+            $isPreOrder = in_array($preOrderRaw, ['1', 'true', 'yes', 'ya'], true);
+
+            // Validation for published products: username and password required (unless pre-order)
+            if ($status === 'published' && ! $isPreOrder && ($username === '' || $password === '')) {
                 $failedCount++;
                 $errors[] = [
                     'row' => $rowNumber,
@@ -644,6 +714,7 @@ class AdminCatalogRepository implements AdminCatalogRepositoryInterface
                     'product_instruction_id' => $instructionId,
                     'steam_url' => $steamUrl !== '' ? $steamUrl : 'https://store.steampowered.com',
                     'status' => $status,
+                    'is_pre_order' => $isPreOrder,
                     'is_subscription_supported' => $isSubSupported,
                 ]);
 
@@ -651,8 +722,8 @@ class AdminCatalogRepository implements AdminCatalogRepositoryInterface
                     $product->genreCategories()->sync(array_unique($categoryIds));
                 }
 
-                // Account credentials (only if status is not pre-order)
-                if ($status !== 'pre-order' && ($username !== '' || $password !== '')) {
+                // Account credentials (only if not pre-order)
+                if (! $isPreOrder && ($username !== '' || $password !== '')) {
                     ProductGameAccount::create([
                         'product_id' => $product->id,
                         'username' => $username,
@@ -669,6 +740,7 @@ class AdminCatalogRepository implements AdminCatalogRepositoryInterface
                     'slug' => $product->slug,
                     'price' => $price,
                     'status' => $product->status,
+                    'is_pre_order' => (bool) $product->is_pre_order,
                 ];
             } catch (\Throwable $e) {
                 DB::rollBack();
@@ -697,10 +769,10 @@ class AdminCatalogRepository implements AdminCatalogRepositoryInterface
      */
     public function getTemplateCsv(): string
     {
-        return "name,price,original_price,status,categories,launcher,steam_url,description,game_account_username,game_account_password,is_subscription_supported\n"
-          ."\"Black Myth: Wukong\",150000,350000,listing,\"Action, RPG\",Steam,https://store.steampowered.com/app/2358720/Black_Myth_Wukong/,\"Akun sharing Gamezygo region Indonesia\",wukong_acc01,PassWord123!,0\n"
-          ."\"Cyberpunk 2077: Phantom Liberty\",120000,299000,published,\"Action, Open World, Sci-Fi\",Steam,https://store.steampowered.com/app/1091500/Cyberpunk_2077/,\"DLC Phantom Liberty included\",cyber_agent99,SecretPass789,1\n"
-          ."\"Grand Theft Auto VI\",350000,899000,pre-order,\"Action, Open World\",Steam,,Pre-order antrian rilis Gamezygo,,,0\n"
-          ."\"Hollow Knight: Silksong\",75000,120000,draft,\"Metroidvania, Indie, Souls-like\",Steam,https://store.steampowered.com/app/1030300/Hollow_Knight_Silksong/,\"Draft katalog game\",,,0\n";
+        return "name,price,original_price,status,categories,launcher,steam_url,description,game_account_username,game_account_password,is_subscription_supported,is_pre_order\n"
+          ."\"Black Myth: Wukong\",150000,350000,listing,\"Action, RPG\",Steam,https://store.steampowered.com/app/2358720/Black_Myth_Wukong/,\"Akun sharing Gamezygo region Indonesia\",wukong_acc01,PassWord123!,0,0\n"
+          ."\"Cyberpunk 2077: Phantom Liberty\",120000,299000,published,\"Action, Open World, Sci-Fi\",Steam,https://store.steampowered.com/app/1091500/Cyberpunk_2077/,\"DLC Phantom Liberty included\",cyber_agent99,SecretPass789,1,0\n"
+          ."\"Grand Theft Auto VI\",350000,899000,listing,\"Action, Open World\",Steam,,Pre-order antrian rilis Gamezygo,,,0,1\n"
+          ."\"Hollow Knight: Silksong\",75000,120000,draft,\"Metroidvania, Indie, Souls-like\",Steam,https://store.steampowered.com/app/1030300/Hollow_Knight_Silksong/,\"Draft katalog game\",,,0,0\n";
     }
 }

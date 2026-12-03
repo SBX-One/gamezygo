@@ -101,7 +101,7 @@ class GameRequestService
     }
 
     /**
-     * Delete a game request ensuring the user owns it.
+     * Delete a game request ensuring the user owns it, or detach co-requester vote.
      *
      * @throws ModelNotFoundException
      * @throws AuthorizationException
@@ -115,9 +115,49 @@ class GameRequestService
         }
 
         if ($gameRequest->user_id !== $user->id) {
+            if ($this->gameRequestRepository->hasUserVoted($user, $gameRequest)) {
+                $this->gameRequestRepository->unvoteRequest($user, $gameRequest);
+
+                return true;
+            }
+
             throw new AuthorizationException('You are not authorized to delete this game request');
         }
 
         return $this->gameRequestRepository->deleteRequest($gameRequest);
+    }
+
+    /**
+     * Upvote an existing game request.
+     *
+     * @throws ModelNotFoundException
+     * @throws ValidationException
+     */
+    public function voteGameRequest(User $user, int $id): GameRequest
+    {
+        $gameRequest = $this->gameRequestRepository->findRequestById($id);
+
+        if (! $gameRequest) {
+            throw new ModelNotFoundException('Game request not found');
+        }
+
+        return $this->gameRequestRepository->voteRequest($user, $gameRequest);
+    }
+
+    /**
+     * Remove upvote from a game request.
+     *
+     * @throws ModelNotFoundException
+     * @throws ValidationException
+     */
+    public function unvoteGameRequest(User $user, int $id): GameRequest
+    {
+        $gameRequest = $this->gameRequestRepository->findRequestById($id);
+
+        if (! $gameRequest) {
+            throw new ModelNotFoundException('Game request not found');
+        }
+
+        return $this->gameRequestRepository->unvoteRequest($user, $gameRequest);
     }
 }

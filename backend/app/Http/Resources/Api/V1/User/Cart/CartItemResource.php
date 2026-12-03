@@ -26,6 +26,8 @@ class CartItemResource extends JsonResource
             'price' => (int) $this->price,
             'discount_price' => $effectivePrice,
             'discount' => (int) $this->discount,
+            'status' => (string) $this->status,
+            'is_pre_order' => (bool) $this->is_pre_order,
         ];
     }
 }

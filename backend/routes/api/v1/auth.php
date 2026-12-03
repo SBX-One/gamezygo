@@ -18,16 +18,22 @@ Route::prefix('auth')
     ->name('auth.')
     ->group(function () {
         // Public User Auth & Google OAuth endpoints
-        Route::controller(AuthController::class)->group(function () {
-            Route::post('/register', 'register')->name('register');
-            Route::post('/login', 'login')->name('login');
-            Route::post('/refresh', 'refresh')->name('refresh');
+        Route::middleware(['throttle:auth'])
+            ->controller(AuthController::class)
+            ->group(function () {
+                Route::post('/register', 'register')->name('register');
+                Route::post('/login', 'login')->name('login');
 
-            // Google OAuth endpoints
-            Route::get('/google/redirect', 'redirectToGoogle')->name('google.redirect');
-            Route::get('/google/callback', 'handleGoogleCallback')->name('google.callback');
-            Route::post('/google-login', 'googleLogin')->name('google-login');
-        });
+                // Google OAuth endpoints
+                Route::get('/google/redirect', 'redirectToGoogle')->name('google.redirect');
+                Route::get('/google/callback', 'handleGoogleCallback')->name('google.callback');
+                Route::post('/google-login', 'googleLogin')->name('google-login');
+            });
+
+        // Token refresh (must reject banned accounts)
+        Route::middleware(['user.not_banned'])
+            ->post('/refresh', [AuthController::class, 'refresh'])
+            ->name('refresh');
 
         // Protected User Auth endpoints
         Route::middleware(['auth:api,sanctum'])
@@ -44,9 +50,11 @@ Route::prefix('admin')
     ->name('admin.')
     ->group(function () {
         // Public Admin Login endpoint
-        Route::controller(AdminAuthController::class)->group(function () {
-            Route::post('/login', 'login')->name('login');
-        });
+        Route::middleware(['throttle:auth'])
+            ->controller(AdminAuthController::class)
+            ->group(function () {
+                Route::post('/login', 'login')->name('login');
+            });
 
         // Protected Admin Auth endpoints
         Route::middleware(['auth:admin,api', 'admin.only'])

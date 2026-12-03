@@ -616,7 +616,8 @@ class AdminCatalogTest extends TestCase
         $payload = [
             'name' => 'Upcoming Blockbuster 2027',
             'price' => 750000,
-            'status' => 'pre-order',
+            'status' => 'listing',
+            'is_pre_order' => true,
             'steam_url' => 'https://store.steampowered.com/app/123456/',
             'game_account' => [
                 'username' => 'premature_user',
@@ -628,14 +629,16 @@ class AdminCatalogTest extends TestCase
             ->postJson('/api/v1/admin/catalog', $payload);
 
         $response->assertStatus(201)
-            ->assertJsonPath('data.status', 'pre-order');
+            ->assertJsonPath('data.status', 'listing')
+            ->assertJsonPath('data.is_pre_order', true);
 
         $productId = $response->json('data.id');
 
-        // Product must be saved as pre-order
+        // Product must be saved with is_pre_order = true
         $this->assertDatabaseHas('products', [
             'id' => $productId,
-            'status' => 'pre-order',
+            'status' => 'listing',
+            'is_pre_order' => true,
         ]);
 
         // Credentials MUST NOT be saved into product_game_accounts (FR-25 / BUG-016)
@@ -644,29 +647,71 @@ class AdminCatalogTest extends TestCase
         ]);
     }
 
+    public function test_pre_order_status_value_is_rejected_on_catalog_creation(): void
+    {
+        $payload = [
+            'name' => 'Invalid Status Game',
+            'price' => 500000,
+            'status' => 'pre-order',
+        ];
+
+        $response = $this->withHeader('Authorization', "Bearer {$this->adminToken}")
+            ->postJson('/api/v1/admin/catalog', $payload);
+
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['status']);
+    }
+
     public function test_pre_order_game_edit_does_not_prematurely_switch_status_to_listing_without_credentials(): void
     {
         $product = Product::factory()->create([
             'name' => 'Cyber Shadow 2077',
-            'status' => 'pre-order',
+            'status' => 'listing',
+            'is_pre_order' => true,
         ]);
 
-        // Attempting to update product with status listing without game credentials
+        // Attempting to turn off pre-order on a listed product without game credentials
         $response = $this->withHeader('Authorization', "Bearer {$this->adminToken}")
             ->putJson("/api/v1/admin/catalog/{$product->id}", [
                 'name' => 'Cyber Shadow 2077 Updated',
                 'price' => 600000,
                 'status' => 'listing',
+                'is_pre_order' => false,
             ]);
 
         // Should be rejected by validation requiring credentials to transition to listed
         $response->assertStatus(422)
             ->assertJsonValidationErrors(['game_account']);
 
-        // Database status must remain pre-order
+        // Database is_pre_order must remain true
         $this->assertDatabaseHas('products', [
             'id' => $product->id,
-            'status' => 'pre-order',
+            'status' => 'listing',
+            'is_pre_order' => true,
         ]);
+    }
+
+    public function test_admin_can_filter_catalog_by_is_pre_order(): void
+    {
+        Product::factory()->create([
+            'name' => 'Pre Order Filter Title',
+            'status' => 'listing',
+            'is_pre_order' => true,
+        ]);
+
+        Product::factory()->create([
+            'name' => 'Regular Filter Title',
+            'status' => 'listing',
+            'is_pre_order' => false,
+        ]);
+
+        $response = $this->withHeader('Authorization', "Bearer {$this->adminToken}")
+            ->getJson('/api/v1/admin/catalog?is_pre_order=true');
+
+        $response->assertStatus(200);
+        $products = $response->json('data.products');
+        $names = collect($products)->pluck('name')->all();
+        $this->assertContains('Pre Order Filter Title', $names);
+        $this->assertNotContains('Regular Filter Title', $names);
     }
 }

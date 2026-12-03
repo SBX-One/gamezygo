@@ -4,6 +4,7 @@ namespace App\Repositories\Api\V1\Admin\Instruction;
 
 use App\Models\ProductInstruction;
 use App\Repositories\Contracts\Api\V1\Admin\Instruction\AdminInstructionRepositoryInterface;
+use Illuminate\Support\Facades\Schema;
 
 class AdminInstructionRepository implements AdminInstructionRepositoryInterface
 {
@@ -116,11 +117,16 @@ class AdminInstructionRepository implements AdminInstructionRepositoryInterface
      */
     public function createInstruction(array $data): array
     {
-        $item = ProductInstruction::create([
+        $payload = [
             'title' => $data['title'],
             'content' => $data['content'],
-            'status' => $data['status'] ?? 'published',
-        ]);
+        ];
+
+        if (Schema::hasColumn('product_instructions', 'status')) {
+            $payload['status'] = $data['status'] ?? 'published';
+        }
+
+        $item = ProductInstruction::create($payload);
 
         return [
             'id' => $item->id,
@@ -141,6 +147,11 @@ class AdminInstructionRepository implements AdminInstructionRepositoryInterface
     public function updateInstruction(int $id, array $data): array
     {
         $item = ProductInstruction::findOrFail($id);
+
+        if (! Schema::hasColumn('product_instructions', 'status')) {
+            unset($data['status']);
+        }
+
         $item->update($data);
 
         return [

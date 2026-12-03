@@ -65,10 +65,10 @@ class Batch7FeaturesTest extends TestCase
     {
         Storage::fake('public');
 
-        $csvContent = "name,price,original_price,status,categories,launcher,steam_url,description,game_account_username,game_account_password,is_subscription_supported\n"
-          ."\"Elden Ring\",180000,450000,listing,\"Action, RPG\",Steam,https://store.steampowered.com/app/1245620/ELDEN_RING/,\"Elden Ring game\",elden_user,elden_pass123,1\n"
-          ."\"Hades II\",95000,150000,published,\"Rogue-like, Action\",Steam,https://store.steampowered.com/app/1145350/Hades_II/,\"Hades 2 early access\",hades_acc,hades_secret,0\n"
-          ."\"Monster Hunter Wilds\",300000,750000,pre-order,\"Action, Hunting\",Steam,,,0\n";
+        $csvContent = "name,price,original_price,status,categories,launcher,steam_url,description,game_account_username,game_account_password,is_subscription_supported,is_pre_order\n"
+          ."\"Elden Ring\",180000,450000,listing,\"Action, RPG\",Steam,https://store.steampowered.com/app/1245620/ELDEN_RING/,\"Elden Ring game\",elden_user,elden_pass123,1,0\n"
+          ."\"Hades II\",95000,150000,published,\"Rogue-like, Action\",Steam,https://store.steampowered.com/app/1145350/Hades_II/,\"Hades 2 early access\",hades_acc,hades_secret,0,0\n"
+          ."\"Monster Hunter Wilds\",300000,750000,listing,\"Action, Hunting\",Steam,,,,,0,1\n";
 
         $file = UploadedFile::fake()->createWithContent('products.csv', $csvContent);
 
@@ -99,7 +99,8 @@ class Batch7FeaturesTest extends TestCase
 
         $this->assertDatabaseHas('products', [
             'name' => 'Monster Hunter Wilds',
-            'status' => 'pre-order',
+            'status' => 'listing',
+            'is_pre_order' => true,
         ]);
 
         // Check account created for Hades II

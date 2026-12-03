@@ -22,12 +22,15 @@ class ProductDetailResource extends JsonResource
         return [
             'id' => $this->id,
             'name' => $this->name,
+            'slug' => $this->slug,
+            'thumbnail' => $this->thumbnail,
             'description' => $this->description,
             'price' => $this->price,
             'price_discount' => $this->discount_price,
             'discount' => $this->discount,
             'steam_url' => $this->steam_url,
             'status' => $this->status,
+            'is_pre_order' => (bool) $this->is_pre_order,
             'rating' => $this->reviews_avg_rating ? (float) number_format((float) $this->reviews_avg_rating, 1) : 0.0,
             'categories' => GenreCategoryResource::collection(
                 $this->whenLoaded('genreCategories')

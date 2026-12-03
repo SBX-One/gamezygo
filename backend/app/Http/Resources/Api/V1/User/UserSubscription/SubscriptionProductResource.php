@@ -44,6 +44,7 @@ class SubscriptionProductResource extends JsonResource
             'price' => (int) $this->price,
             'price_discount' => $priceDiscount,
             'discount' => (int) $this->discount,
+            'is_pre_order' => (bool) $this->is_pre_order,
             'rating' => $rating,
             'product_genre_categories' => $genres->map(function ($cat) {
                 return [

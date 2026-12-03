@@ -463,4 +463,64 @@ class SubscriptionTest extends TestCase
                 'data' => null,
             ]);
     }
+
+    public function test_subscription_products_excludes_draft_and_archived_products(): void
+    {
+        $user = User::create([
+            'name' => 'Bundle Filter Tester',
+            'email' => 'bundlefilter@example.com',
+            'password' => bcrypt('password123'),
+            'status' => 'active',
+        ]);
+
+        Product::factory()->create([
+            'name' => 'Active Bundle Game',
+            'slug' => 'active-bundle-game',
+            'status' => 'listing',
+            'archived_at' => null,
+            'is_subscription_supported' => true,
+        ]);
+
+        Product::factory()->create([
+            'name' => 'Draft Bundle Game',
+            'slug' => 'draft-bundle-game',
+            'status' => 'draft',
+            'archived_at' => null,
+            'is_subscription_supported' => true,
+        ]);
+
+        Product::factory()->create([
+            'name' => 'Archive Status Game',
+            'slug' => 'archive-status-game',
+            'status' => 'archive',
+            'archived_at' => null,
+            'is_subscription_supported' => true,
+        ]);
+
+        Product::factory()->create([
+            'name' => 'Archived Status Game',
+            'slug' => 'archived-status-game',
+            'status' => 'archived',
+            'archived_at' => null,
+            'is_subscription_supported' => true,
+        ]);
+
+        Product::factory()->create([
+            'name' => 'Archived At Timestamp Game',
+            'slug' => 'archived-at-timestamp-game',
+            'status' => 'listing',
+            'archived_at' => now(),
+            'is_subscription_supported' => true,
+        ]);
+
+        $token = auth('api')->login($user);
+
+        $response = $this->withHeader('Authorization', "Bearer {$token}")
+            ->getJson('/api/v1/user/subscriptions/products');
+
+        $response->assertStatus(200);
+        $data = $response->json('data');
+        $this->assertCount(1, $data);
+        $this->assertEquals('active-bundle-game', $data[0]['slug']);
+    }
 }

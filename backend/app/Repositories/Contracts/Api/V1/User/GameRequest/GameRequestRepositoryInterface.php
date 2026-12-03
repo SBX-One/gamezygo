@@ -58,4 +58,19 @@ interface GameRequestRepositoryInterface
      * Delete a game request.
      */
     public function deleteRequest(GameRequest $gameRequest): bool;
+
+    /**
+     * Check if a user has voted/requested a specific game request.
+     */
+    public function hasUserVoted(User $user, GameRequest $gameRequest): bool;
+
+    /**
+     * Add user upvote to an existing game request.
+     */
+    public function voteRequest(User $user, GameRequest $gameRequest): GameRequest;
+
+    /**
+     * Remove user upvote from an existing game request.
+     */
+    public function unvoteRequest(User $user, GameRequest $gameRequest): GameRequest;
 }

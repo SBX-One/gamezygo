@@ -26,6 +26,7 @@ class AdminCatalogIndexRequest extends FormRequest
             'category_ids' => ['nullable', 'array'],
             'category_ids.*' => ['integer'],
             'status' => ['nullable'],
+            'is_pre_order' => ['nullable'],
             'min_price' => ['nullable', 'numeric', 'min:0'],
             'max_price' => ['nullable', 'numeric', 'min:0'],
             'sort_by' => ['nullable', 'string', 'in:latest,oldest,a_z,z_a,price_low,price_high'],

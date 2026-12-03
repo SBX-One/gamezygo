@@ -2,8 +2,13 @@
 
 namespace App\Repositories\Api\V1\Admin\GameRequest;
 
+use App\Mail\GameRequestStatusMail;
 use App\Models\GameRequest;
 use App\Repositories\Contracts\Api\V1\Admin\GameRequest\AdminGameRequestRepositoryInterface;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Schema;
+use Throwable;
 
 class AdminGameRequestRepository implements AdminGameRequestRepositoryInterface
 {
@@ -146,17 +151,77 @@ class AdminGameRequestRepository implements AdminGameRequestRepositoryInterface
      */
     public function updateStatus(array $requestIds, string $status): array
     {
+        $normalized = strtolower($status);
         $updateData = ['status' => $status];
-        if (in_array(strtolower($status), ['accepted', 'reviewed'])) {
+        if (in_array($normalized, ['accepted', 'reviewed'], true)) {
             $updateData['reviewed_at'] = now();
         }
 
         GameRequest::whereIn('id', $requestIds)->update($updateData);
+
+        if (in_array($normalized, ['accepted', 'declined', 'rejected'], true)) {
+            $this->notifyRequesters($requestIds, $normalized);
+        }
 
         return [
             'total_updated' => count($requestIds),
             'status' => $status,
             'updated_ids' => array_map('intval', array_values($requestIds)),
         ];
+    }
+
+    /**
+     * Notify requesters via email when a game request is accepted or declined.
+     * Applies 50% randomized sampling for high-demand requests (>= 10 requesters).
+     *
+     * @param  array<int>  $requestIds
+     */
+    protected function notifyRequesters(array $requestIds, string $status): void
+    {
+        $hasPivot = Schema::hasTable('game_request_users');
+        $relations = $hasPivot ? ['user', 'voters'] : ['user'];
+
+        $gameRequests = GameRequest::with($relations)
+            ->whereIn('id', $requestIds)
+            ->get();
+
+        foreach ($gameRequests as $gameRequest) {
+            $recipients = collect();
+
+            if ($gameRequest->user && ! empty($gameRequest->user->email)) {
+                $recipients->push($gameRequest->user);
+            }
+
+            if ($hasPivot && $gameRequest->relationLoaded('voters')) {
+                foreach ($gameRequest->voters as $voter) {
+                    if (! empty($voter->email)) {
+                        $recipients->push($voter);
+                    }
+                }
+            }
+
+            $uniqueRecipients = $recipients->unique('email')->values();
+
+            if ($uniqueRecipients->isEmpty()) {
+                continue;
+            }
+
+            // High-demand randomized 50% notification (TC-98)
+            if ($uniqueRecipients->count() >= 10) {
+                $sampleSize = (int) ceil($uniqueRecipients->count() / 2);
+                $uniqueRecipients = $uniqueRecipients->random($sampleSize);
+            }
+
+            foreach ($uniqueRecipients as $recipient) {
+                try {
+                    Mail::to($recipient->email)->send(new GameRequestStatusMail($gameRequest, $status));
+                } catch (Throwable $e) {
+                    Log::error("Failed to send game request status email to {$recipient->email}: ".$e->getMessage(), [
+                        'game_request_id' => $gameRequest->id,
+                        'status' => $status,
+                    ]);
+                }
+            }
+        }
     }
 }

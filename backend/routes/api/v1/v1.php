@@ -9,7 +9,7 @@ require __DIR__.'/user.php';
 require __DIR__.'/admin.php';
 
 // Public Midtrans Webhook Notification
-Route::post('payments/webhook', [PaymentWebhookController::class, 'handleWebhook'])->name('payments.webhook');
+Route::match(['get', 'post'], 'payments/webhook', [PaymentWebhookController::class, 'handleWebhook'])->name('payments.webhook');
 
 // Ensure user payments status route is always reachable
 Route::middleware(['auth:api,sanctum', 'user.not_banned'])->prefix('user')->group(function () {

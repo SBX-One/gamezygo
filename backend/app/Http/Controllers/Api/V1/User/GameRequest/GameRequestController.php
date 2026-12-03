@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\User\GameRequest\StoreGameRequestRequest;
 use App\Http\Resources\Api\V1\User\GameRequest\GameRequestCollection;
 use App\Http\Resources\Api\V1\User\GameRequest\GameRequestResource;
+use App\Http\Resources\Api\V1\User\GameRequest\PublicGameRequestResource;
 use App\Services\Api\V1\User\GameRequest\GameRequestService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
@@ -139,6 +140,78 @@ class GameRequestController extends Controller
                 'message' => $e->getMessage() ?: 'You are not authorized to delete this game request',
                 'data' => null,
             ], 403);
+        } catch (Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+                'data' => null,
+            ], 400);
+        }
+    }
+
+    /**
+     * Upvote an existing game request.
+     */
+    public function vote(Request $request, int $id): JsonResponse
+    {
+        $user = $request->user() ?? auth('api')->user();
+
+        try {
+            $gameRequest = $this->gameRequestService->voteGameRequest($user, $id);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Game request upvoted successfully',
+                'data' => (new PublicGameRequestResource($gameRequest))->resolve($request),
+            ], 200);
+        } catch (ModelNotFoundException) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Game request not found',
+                'data' => null,
+            ], 404);
+        } catch (ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->validator->errors()->first() ?: 'Already upvoted',
+                'data' => null,
+            ], 422);
+        } catch (Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+                'data' => null,
+            ], 400);
+        }
+    }
+
+    /**
+     * Remove upvote from an existing game request.
+     */
+    public function unvote(Request $request, int $id): JsonResponse
+    {
+        $user = $request->user() ?? auth('api')->user();
+
+        try {
+            $gameRequest = $this->gameRequestService->unvoteGameRequest($user, $id);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Game request upvote removed successfully',
+                'data' => (new PublicGameRequestResource($gameRequest))->resolve($request),
+            ], 200);
+        } catch (ModelNotFoundException) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Game request not found',
+                'data' => null,
+            ], 404);
+        } catch (ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->validator->errors()->first() ?: 'Validation error',
+                'data' => null,
+            ], 422);
         } catch (Throwable $e) {
             return response()->json([
                 'success' => false,

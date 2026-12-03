@@ -81,6 +81,7 @@ class AdminCatalogDetailResource extends JsonResource
             'price' => $sellingPrice,
             'original_price' => $originalPrice,
             'status' => (string) $this->status,
+            'is_pre_order' => (bool) $this->is_pre_order,
             'categories' => $this->genreCategories->map(function ($cat) {
                 return [
                     'id' => $cat->id,

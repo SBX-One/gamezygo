@@ -9,6 +9,7 @@ use App\Repositories\Contracts\Api\V1\User\Order\OrderRepositoryInterface;
 use App\Repositories\Contracts\Api\V1\User\Payment\PaymentRepositoryInterface;
 use App\Services\Midtrans\MidtransService;
 use DomainException;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 class PaymentService
@@ -27,6 +28,10 @@ class PaymentService
      */
     public function processPayment(User $user, int|string $orderIdentifier, string $paymentMethod): array
     {
+        if ($user->status === 'suspended') {
+            throw new AuthorizationException('Your account is currently suspended and cannot checkout products.');
+        }
+
         $order = $this->orderRepository->findUserOrder($user, $orderIdentifier);
 
         if (! $order) {

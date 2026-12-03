@@ -29,6 +29,7 @@ class AdminCatalogItemResource extends JsonResource
             })->values()->all(),
             'price' => $sellingPrice,
             'status' => (string) $this->status,
+            'is_pre_order' => (bool) $this->is_pre_order,
             'created_at' => $this->created_at ? $this->created_at->toIso8601String() : null,
         ];
     }

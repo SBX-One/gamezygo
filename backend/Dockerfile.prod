@@ -21,8 +21,8 @@ RUN apk add --no-cache \
     make \
     linux-headers
 
-# Install PHP extensions
-RUN docker-php-ext-install pdo pdo_pgsql zip gd bcmath opcache
+# Install PHP extensions (opcache is built-in permanently in PHP 8.5)
+RUN docker-php-ext-install pdo pdo_pgsql zip gd bcmath
 
 # Install Redis extension
 RUN pecl install redis && docker-php-ext-enable redis

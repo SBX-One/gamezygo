@@ -1043,6 +1043,7 @@ export default function GameStoreDetailPage() {
                         alt={gameTitle}
                         fill
                         priority
+                        unoptimized
                         sizes="(max-width: 1024px) 100vw, 50vw"
                         className="object-cover transition-transform duration-500 group-hover:scale-102"
                       />
@@ -1094,6 +1095,7 @@ export default function GameStoreDetailPage() {
                               src={thumb}
                               alt={`Thumbnail ${idx + 1}`}
                               fill
+                              unoptimized
                               sizes="112px"
                               className="object-cover"
                             />

@@ -638,6 +638,7 @@ export default function GameCredentialPage() {
                         alt={gameTitle}
                         fill
                         priority
+                        unoptimized
                         sizes="(max-width: 1024px) 100vw, 50vw"
                         onError={() => setFailedHeroSrc(currentHeroImage)}
                         className="object-cover transition-transform duration-500 group-hover:scale-102"
@@ -676,6 +677,7 @@ export default function GameCredentialPage() {
                         src={thumb}
                         alt={`Thumbnail ${idx + 1}`}
                         fill
+                        unoptimized
                         sizes="112px"
                         className="object-cover"
                       />
